@@ -1,0 +1,24 @@
+# Secrets: never commit real environment files.
+.env
+.env.*
+!.env.example
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Each app has its own .gitignore for build artefacts and dependencies; these repeat the essentials
+# for the whole repository (e.g. a stray environment created in the wrong folder).
+node_modules/
+dist/
+.venv/
+venv/
+__pycache__/
+.pytest_cache/
+coverage/

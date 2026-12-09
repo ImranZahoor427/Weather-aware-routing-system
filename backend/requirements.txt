@@ -1,0 +1,22 @@
+# Production dependencies (installed on Render). Fully pinned, including
+# transitive packages, for reproducible builds. Dev/test tools live in
+# requirements-dev.txt.
+
+Django==6.1.4
+djangorestframework==3.18.3
+django-cors-headers==4.9.0
+httpx==0.29.0
+python-dotenv==1.2.4
+gunicorn==27.0.1
+geographiclib==2.1          # geodesic distance/interpolation for checkpoints (pure Python, MIT)
+
+# Transitive
+anyio==4.16.0             # via httpx
+asgiref==3.13.0           # via django, django-cors-headers
+certifi==2026.11.20       # via httpx, httpcore
+h11==0.16.0               # via httpcore
+httpcore==1.0.9           # via httpx
+idna==3.21                # via anyio, httpx
+sqlparse==0.6.1           # via django
+typing_extensions==4.16.0 # via anyio
+tzdata==2026.6 ; sys_platform == "win32"  # via django (Windows only)
