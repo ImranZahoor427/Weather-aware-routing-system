@@ -42,7 +42,7 @@ export default function CheckpointTable({ checkpoints, selectedId, onSelect, tim
   return (
     <div
       ref={containerRef}
-      className={`max-h-[26rem] overflow-auto rounded-xl border border-line bg-surface lg:max-h-[calc(100svh-30rem)] lg:min-h-64 ${
+      className={`relative max-h-[26rem] overflow-auto rounded-xl border border-line bg-surface lg:max-h-[calc(100svh-30rem)] lg:min-h-64 ${
         busy ? 'opacity-60' : ''
       }`}
       aria-busy={busy || undefined}

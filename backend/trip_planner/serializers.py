@@ -9,9 +9,12 @@ from .validators import (
     normalize_location_query,
     parse_departure_time,
     validate_latitude,
+    validate_flag,
     validate_load_weight_lbs,
+    validate_location_kind,
     validate_location_label,
     validate_longitude,
+    validate_result_type,
     validate_route_set_id,
     validate_sampling_interval,
 )
@@ -42,6 +45,8 @@ class LocationSerializer(StrictSerializer):
     label = ValidatorField(validate_location_label)
     latitude = ValidatorField(validate_latitude)
     longitude = ValidatorField(validate_longitude)
+    result_type = ValidatorField(validate_result_type, required=False)
+    kind = ValidatorField(validate_location_kind, required=False)
 
 
 class TripPlanRequestSerializer(StrictSerializer):
@@ -62,6 +67,7 @@ class CheckpointRecalculationSerializer(StrictSerializer):
     sampling_interval_miles = ValidatorField(validate_sampling_interval)
     departure_time = ValidatorField(parse_departure_time, required=False)
     load_weight_lbs = ValidatorField(validate_load_weight_lbs, required=False)
+    refresh_weather = ValidatorField(validate_flag, required=False, default=False)
 
     def validate(self, attrs):
         departure = attrs.get("departure_time")
@@ -72,6 +78,7 @@ class CheckpointRecalculationSerializer(StrictSerializer):
 class CorridorForecastSerializer(StrictSerializer):
     route_set_id = ValidatorField(validate_route_set_id)
     load_weight_lbs = ValidatorField(validate_load_weight_lbs, required=False)
+    refresh = ValidatorField(validate_flag, required=False, default=False)
 
 
 class LocationSearchQuerySerializer(serializers.Serializer):

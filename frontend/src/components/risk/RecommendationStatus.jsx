@@ -1,4 +1,5 @@
-import { Award, Ban, CalendarClock, Columns3, ListChecks, OctagonX, Pencil, ShieldQuestion } from 'lucide-react'
+import { Award, Ban, CalendarClock, ChevronDown, Columns3, ListChecks, OctagonX, Pencil, ShieldQuestion } from 'lucide-react'
+import { useId, useState } from 'react'
 import { formatEtaParts } from '../../utils/dateTime'
 import { formatCheckpointMiles } from '../../utils/formatDistance'
 import { formatRate, formatWind } from '../../utils/formatWeather'
@@ -18,10 +19,87 @@ export const NO_ELIGIBLE_MESSAGE =
   'No route can currently be recommended based on the available weather and risk information.'
 export const ALL_NO_TRAVEL_MESSAGE = 'Hazardous weather conditions affect all available routes.'
 
+function RecommendedRouteBanner({ recommendation, route, Heading, onViewRoute, collapsible }) {
+  const [open, setOpen] = useState(!collapsible)
+  const bodyId = useId()
+
+  const title = (
+    <>
+      Recommended route: {route.label}
+      {route.option?.label && <span className="font-normal text-slate-700"> · {route.option.label}</span>}
+    </>
+  )
+  const body = (
+    <>
+      {recommendation.explanation && <p className="mt-1 wrap-break-word">{recommendation.explanation}</p>}
+      {recommendation.decidingCriterion && (
+        <p className="mt-2 text-xs text-slate-700">
+          Decided by:{' '}
+          <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-green-800 ring-1 ring-green-600/25">
+            {DECIDING_TEXT[recommendation.decidingCriterion] ?? recommendation.decidingCriterion}
+          </span>
+        </p>
+      )}
+      {onViewRoute && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => onViewRoute(route.id)}>
+            View route details
+          </Button>
+        </div>
+      )}
+    </>
+  )
+
+  if (!collapsible) {
+    return (
+      <section
+        aria-labelledby="recommendation-heading"
+        className="flex gap-3 rounded-xl border border-green-600/30 bg-green-50 p-4 text-sm text-slate-800"
+      >
+        <Award className="mt-0.5 size-5 shrink-0 text-green-700" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <Heading id="recommendation-heading" className="text-base font-semibold text-ink">
+            {title}
+          </Heading>
+          {body}
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section
+      aria-labelledby="recommendation-heading"
+      className="rounded-xl border border-green-600/30 bg-green-50 text-sm text-slate-800"
+    >
+      <Heading id="recommendation-heading" className="text-base font-semibold text-ink">
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={bodyId}
+          onClick={() => setOpen((value) => !value)}
+          className="flex min-h-11 w-full items-center gap-3 rounded-xl px-4 py-2.5 text-left hover:bg-green-100/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          <Award className="size-5 shrink-0 text-green-700" aria-hidden="true" />
+          <span className="min-w-0 flex-1">{title}</span>
+          <ChevronDown
+            className={`size-5 shrink-0 text-slate-600 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+            aria-hidden="true"
+          />
+        </button>
+      </Heading>
+      <div id={bodyId} hidden={!open} className="pr-4 pb-4 pl-12">
+        {body}
+      </div>
+    </section>
+  )
+}
+
 export function RecommendationBanner({
   recommendation,
   routes,
   headingLevel: Heading = 'h2',
+  collapsible = false,
   onViewRoute,
   onCompare,
   onReviewCheckpoints,
@@ -31,34 +109,13 @@ export function RecommendationBanner({
   if (recommendation.status === 'recommended') {
     const route = routes.find((item) => item.id === recommendation.routeId)
     return (
-      <section
-        aria-labelledby="recommendation-heading"
-        className="flex gap-3 rounded-xl border border-green-600/30 bg-green-50 p-4 text-sm text-slate-800"
-      >
-        <Award className="mt-0.5 size-5 shrink-0 text-green-700" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <Heading id="recommendation-heading" className="text-base font-semibold text-ink">
-            Recommended route: {route.label}
-            {route.option?.label && <span className="font-normal text-slate-700"> · {route.option.label}</span>}
-          </Heading>
-          {recommendation.explanation && <p className="mt-1 wrap-break-word">{recommendation.explanation}</p>}
-          {recommendation.decidingCriterion && (
-            <p className="mt-2 text-xs text-slate-700">
-              Decided by:{' '}
-              <span className="rounded-full bg-white px-2 py-0.5 font-semibold text-green-800 ring-1 ring-green-600/25">
-                {DECIDING_TEXT[recommendation.decidingCriterion] ?? recommendation.decidingCriterion}
-              </span>
-            </p>
-          )}
-          {onViewRoute && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => onViewRoute(route.id)}>
-                View route details
-              </Button>
-            </div>
-          )}
-        </div>
-      </section>
+      <RecommendedRouteBanner
+        recommendation={recommendation}
+        route={route}
+        Heading={Heading}
+        onViewRoute={onViewRoute}
+        collapsible={collapsible}
+      />
     )
   }
 

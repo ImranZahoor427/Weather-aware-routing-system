@@ -5,7 +5,7 @@ import pytest
 
 from trip_planner.exceptions import NoRouteFound, UpstreamRateLimited
 from trip_planner.providers.ors_routing import STANDARD, build_option_body
-from trip_planner.services.routing_service import RoutingService, widen_search_radius
+from trip_planner.services.routing_service import RoutingService, snap_limit, widen_search_radius
 from trip_planner.utils.geometry import haversine_miles
 from trip_planner.utils.units import miles_to_meters
 
@@ -37,8 +37,11 @@ CALM = {"wind_speed_10m": 10.0, "rain": 0.0, "showers": 0.0, "snowfall": 0.0, "w
 ROUTE_NOT_FOUND = error_body(2009, "Route could not be found - Unable to find a route between points 1 and 2.")
 
 
-def place(label, point):
-    return {"label": label, "latitude": point[0], "longitude": point[1]}
+def place(label, point, result_type=None):
+    location = {"label": label, "latitude": point[0], "longitude": point[1]}
+    if result_type:
+        location["result_type"] = result_type
+    return location
 
 
 def nepal_route():
@@ -77,8 +80,8 @@ def sent_radiuses(mock_ors):
 def nepal_payload(trip_payload):
     return {
         **trip_payload,
-        "origin": place("Jomsom, FO, Nepal", JOMSOM),
-        "destination": place("Kagbeni, FO, Nepal", KAGBENI),
+        "origin": place("Jomsom, FO, Nepal", JOMSOM, "locality"),
+        "destination": place("Kagbeni, FO, Nepal", KAGBENI, "locality"),
         "load_weight_lbs": 45000,
         "sampling_interval_miles": 10,
     }
@@ -99,7 +102,7 @@ def test_jomsom_to_kagbeni_locality_is_matched_within_a_bounded_radius(client, m
 
     assert response.status_code == 200, response.content
     body = response.json()
-    assert sent_radiuses(mock_ors) == [None, [350, 500], [350, 1000]]
+    assert sent_radiuses(mock_ors) == [None, [350, 1000]]
     assert all("/directions/driving-hgv/" in str(request.url) for request in mock_ors.requests)
     assert body["routing"]["profile"] == "driving-hgv"
     assert body["route_count"] == 1
@@ -137,10 +140,10 @@ def test_origin_slightly_away_from_a_road_is_widened_only_for_the_origin(mock_or
 
     result = RoutingService().get_truck_routes(place("Jomsom", JOMSOM), place("Kagbeni", KAGBENI))
 
-    assert sent_radiuses(mock_ors) == [None, [500, 350]]
+    assert sent_radiuses(mock_ors) == [None, [1000, 350]]
     (adjustment,) = result.location_adjustments
     assert adjustment.waypoint == "origin"
-    assert adjustment.search_radius_meters == 500
+    assert adjustment.search_radius_meters == 1000
     assert adjustment.matched == JOMSOM_ROAD
 
 
@@ -149,12 +152,12 @@ def test_both_ends_away_from_a_road_are_widened_one_at_a_time(mock_ors):
 
     result = RoutingService().get_truck_routes(place("Jomsom", JOMSOM), place("Kagbeni", KAGBENI))
 
-    assert sent_radiuses(mock_ors) == [None, [500, 350], [1000, 350], [1000, 500]]
+    assert sent_radiuses(mock_ors) == [None, [1000, 350], [1000, 1000]]
     assert [item.waypoint for item in result.location_adjustments] == ["origin", "destination"]
 
 
-def test_no_accessible_truck_road_within_one_kilometre_returns_a_clear_error(client, mock_ors, trip_payload):
-    mock_ors.directions = snapping(destination_needs=5000)
+def test_no_accessible_truck_road_within_the_search_limit_returns_a_clear_error(client, mock_ors, trip_payload):
+    mock_ors.directions = snapping(destination_needs=6000)
 
     response = client.post(PLAN_URL, nepal_payload(trip_payload), format="json")
 
@@ -166,7 +169,7 @@ def test_no_accessible_truck_road_within_one_kilometre_returns_a_clear_error(cli
         "We couldn't find an accessible truck road near the destination. Try selecting a nearby street or town."
     )
     assert error["request_id"]
-    assert sent_radiuses(mock_ors) == [None, [350, 500], [350, 1000]]
+    assert sent_radiuses(mock_ors) == [None, [350, 1000], [350, 5000]]
     assert "83.79" not in response.content.decode()
 
 
@@ -182,7 +185,7 @@ def test_long_trip_probes_only_the_standard_route_while_widening(mock_ors):
 
     radiuses = sent_radiuses(mock_ors)
     assert radiuses[:3] == [None, None, None]
-    assert radiuses[3:] == [[350, 500], [350, 500], [350, 500]]
+    assert radiuses[3:] == [[350, 1000], [350, 1000], [350, 1000]]
     assert [request_option(request) for request in mock_ors.requests[3:4]] == ["recommended"]
     assert [route.option.id for route in result.routes] == ["standard", "shortest", "avoid_highways"]
     assert result.location_adjustments[0].waypoint == "destination"
@@ -260,12 +263,23 @@ def test_no_travel_weather_after_a_matched_route_keeps_the_route(client, mock_or
     assert warning(body, "LOCATION_ADJUSTED") is not None
 
 
-def test_search_radius_steps_are_bounded():
-    assert widen_search_radius(None, None) is None
-    assert widen_search_radius(None, 1) == (350, 500)
-    assert widen_search_radius((350, 500), 1) == (350, 1000)
-    assert widen_search_radius((350, 1000), 1) is None
-    assert widen_search_radius((350, 1000), 0) == (500, 1000)
+def test_search_radius_is_widened_step_by_step_up_to_the_location_limit():
+    limits = (1000, 5000)
+    assert widen_search_radius(None, None, limits) is None
+    assert widen_search_radius(None, 0, limits) == (1000, 350)
+    assert widen_search_radius(None, 1, limits) == (350, 1000)
+    assert widen_search_radius((350, 1000), 1, limits) == (350, 5000)
+    assert widen_search_radius((1000, 350), 0, limits) is None
+    assert widen_search_radius((350, 5000), 1, limits) is None
+
+
+@pytest.mark.parametrize(
+    ("result_type", "limit"),
+    [("locality", 5000), ("localadmin", 5000), ("neighbourhood", 5000), ("postalcode", 5000), ("venue", 1000),
+     ("address", 1000), ("street", 1000), ("county", 1000), ("region", 1000), (None, 1000)],
+)
+def test_only_town_and_city_results_may_match_a_road_up_to_five_kilometres(result_type, limit):
+    assert snap_limit(place("Somewhere", JOMSOM, result_type)) == limit
 
 
 def test_radiuses_are_sent_only_when_widened():
@@ -281,7 +295,7 @@ def test_failed_matching_is_raised_as_no_route_found_for_the_service(mock_ors):
         RoutingService().get_truck_routes(place("Jomsom", JOMSOM), place("Kagbeni", KAGBENI))
 
     assert caught.value.error_details == {"reason": "origin_not_routable"}
-    assert sent_radiuses(mock_ors) == [None, [500, 350], [1000, 350]]
+    assert sent_radiuses(mock_ors) == [None, [1000, 350]]
 
 
 def test_broad_areas_are_listed_after_precise_places(client, mock_ors):
@@ -299,3 +313,51 @@ def test_broad_areas_are_listed_after_precise_places(client, mock_ors):
 
     assert response.status_code == 200
     assert [item["result_type"] for item in response.json()["results"]] == ["locality", "venue", "county", "region"]
+
+
+FAIRBANKS = (64.82944, -147.62912)
+FAIRBANKS_ROAD = (64.815432, -147.627094)
+
+
+def test_town_point_far_from_public_roads_is_matched_within_five_kilometres(mock_ors):
+    def handle(request):
+        radiuses = json.loads(request.content).get("radiuses", [350, 350])
+        if radiuses[0] < 1600:
+            return httpx.Response(404, json=error_body(2010, "Could not find routable point within a radius of "
+                                                         f"{float(radiuses[0])} meters of specified coordinate 0."))
+        meters = round(distance_meters(FAIRBANKS_ROAD, KAGBENI_ROAD), 1)
+        return httpx.Response(200, json=directions_response(
+            feature(line(FAIRBANKS_ROAD, KAGBENI_ROAD), distance=meters, duration=40_000.0)))
+
+    mock_ors.directions = handle
+
+    result = RoutingService().get_truck_routes(
+        place("Fairbanks, AK, USA", FAIRBANKS, "locality"), place("Prudhoe Bay, AK, USA", KAGBENI, "locality")
+    )
+
+    assert sent_radiuses(mock_ors) == [None, None, None, [1000, 350], [5000, 350], [5000, 350], [5000, 350]]
+    (adjustment,) = result.location_adjustments
+    assert adjustment.waypoint == "origin"
+    assert 1500 < adjustment.distance_meters < 1600
+
+
+@pytest.mark.parametrize(("result_type", "radius"), [("venue", 1000), ("county", 1000), (None, 1000)])
+def test_precise_and_broad_results_are_not_moved_more_than_one_kilometre(mock_ors, result_type, radius):
+    mock_ors.directions = snapping(origin_needs=1600)
+
+    with pytest.raises(NoRouteFound):
+        RoutingService().get_truck_routes(place("Origin", JOMSOM, result_type), place("Kagbeni", KAGBENI))
+
+    assert sent_radiuses(mock_ors) == [None, [radius, 350]]
+
+
+@pytest.mark.parametrize("value", ["Locality", "town centre", "x" * 41, 5, ""])
+def test_invalid_result_types_are_rejected(client, mock_ors, trip_payload, value):
+    payload = nepal_payload(trip_payload)
+    payload["origin"] = {**payload["origin"], "result_type": value}
+
+    response = client.post(PLAN_URL, payload, format="json")
+
+    assert response.status_code == 400
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert mock_ors.requests == []

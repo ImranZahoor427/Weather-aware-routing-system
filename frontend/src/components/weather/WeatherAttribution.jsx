@@ -1,27 +1,13 @@
-import { ExternalLink, FlaskConical } from 'lucide-react'
+import { FlaskConical } from 'lucide-react'
 
-export const WEATHER_ATTRIBUTION = 'Weather data by Open-Meteo.com'
-export const WEATHER_ATTRIBUTION_URL = 'https://open-meteo.com/'
-
+// The Open-Meteo credit lives in the map's attribution control (constants/appConfig.js,
+// MAP_PROVIDER_ATTRIBUTION). In demo mode this still labels the synthetic weather wherever it is shown.
 export default function WeatherAttribution({ className = '' }) {
-  if (__DEMO_MODE__) {
-    return (
-      <span className={`inline-flex min-h-6 items-center gap-1 text-xs font-medium text-amber-800 ${className}`}>
-        <FlaskConical className="size-3" aria-hidden="true" />
-        Demo weather: synthetic sample values, not a forecast
-      </span>
-    )
-  }
+  if (!__DEMO_MODE__) return null
   return (
-    <a
-      href={WEATHER_ATTRIBUTION_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`inline-flex min-h-6 items-center gap-1 text-xs text-muted underline decoration-line underline-offset-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-primary ${className}`}
-    >
-      {WEATHER_ATTRIBUTION}
-      <ExternalLink className="size-3" aria-hidden="true" />
-      <span className="sr-only">(opens in a new tab)</span>
-    </a>
+    <span className={`inline-flex min-h-6 items-center gap-1 text-xs font-medium text-amber-800 ${className}`}>
+      <FlaskConical className="size-3" aria-hidden="true" />
+      Demo weather: synthetic sample values, not a forecast
+    </span>
   )
 }

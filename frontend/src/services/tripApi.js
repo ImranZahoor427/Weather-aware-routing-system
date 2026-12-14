@@ -20,7 +20,11 @@ export async function planTrip(payload, { signal, demoScenario } = {}) {
   return assertTripResponse(data)
 }
 
-export async function recalculateCheckpoints(routeSetId, samplingIntervalMiles, { signal, departureTime, loadWeightLbs } = {}) {
+export async function recalculateCheckpoints(
+  routeSetId,
+  samplingIntervalMiles,
+  { signal, departureTime, loadWeightLbs, refreshWeather = false } = {},
+) {
   if (__DEMO_MODE__) {
     const { demoRecalculateCheckpoints } = await import('../mocks/demoApi')
     return demoRecalculateCheckpoints(routeSetId, samplingIntervalMiles, { signal })
@@ -28,6 +32,7 @@ export async function recalculateCheckpoints(routeSetId, samplingIntervalMiles, 
   const body = { route_set_id: routeSetId, sampling_interval_miles: samplingIntervalMiles }
   if (departureTime !== undefined) body.departure_time = departureTime
   if (loadWeightLbs !== undefined) body.load_weight_lbs = loadWeightLbs
+  if (refreshWeather) body.refresh_weather = true
   const { data } = await apiClient.post('/trips/checkpoints/', body, { signal, timeout: API_TIMEOUTS_MS.recalculation })
   return assertTripResponse(data)
 }
@@ -41,9 +46,10 @@ export function assertForecastResponse(data) {
   return data
 }
 
-export async function fetchCorridorForecast(routeSetId, { signal, loadWeightLbs } = {}) {
+export async function fetchCorridorForecast(routeSetId, { signal, loadWeightLbs, refresh = false } = {}) {
   const body = { route_set_id: routeSetId }
   if (loadWeightLbs !== undefined) body.load_weight_lbs = loadWeightLbs
+  if (refresh) body.refresh = true
   const { data } = await apiClient.post('/trips/forecast/', body, { signal, timeout: API_TIMEOUTS_MS.forecast })
   return assertForecastResponse(data)
 }

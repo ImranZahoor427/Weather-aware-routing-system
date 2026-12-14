@@ -20,7 +20,7 @@ import WeatherAttribution from '../components/weather/WeatherAttribution'
 import WeatherMapPanel from '../components/weather/WeatherMapPanel'
 import WeatherWarning from '../components/weather/WeatherWarning'
 import { fieldErrorsFromApi, tripFormKey, validateTripForm } from '../components/trip/tripFormModel'
-import { APP_NAME, ROUTING_ATTRIBUTION } from '../constants/appConfig'
+import { APP_NAME } from '../constants/appConfig'
 import { weatherMode } from '../constants/weatherLayers'
 import { useTripSession } from '../context/tripSessionContext'
 import { useMediaQuery } from '../hooks/useMediaQuery'
@@ -34,6 +34,32 @@ import { prefersReducedMotion } from '../utils/scroll'
 import { oldestWeatherFetchMs, WEATHER_FRESH_FOR_MS } from '../utils/tripFreshness'
 
 const RouteMap = lazy(() => import('../components/map/RouteMap'))
+
+const NO_ROUTE_TITLES = {
+  origin_not_routable: 'No truck road near the origin',
+  destination_not_routable: 'No truck road near the destination',
+  route_too_long: 'This trip is too long to route',
+}
+
+const PLACE_KINDS = { feature: 'a geographical feature', region: 'a broad area such as a county or state' }
+
+function noRouteDetails(error) {
+  const reason = error.details?.reason
+  const kind = PLACE_KINDS[error.details?.location_kind] ? error.details.location_kind : null
+  let field = null
+  if (reason === 'origin_not_routable') field = 'origin'
+  else if (reason === 'destination_not_routable') field = 'destination'
+  else if (reason === 'no_route' && ['origin', 'destination'].includes(error.details?.waypoint)) field = error.details.waypoint
+  let message = NO_ROUTE_REASONS[reason] ?? NO_ROUTE_REASONS.no_route
+  if (kind && field && reason === 'no_route') {
+    message = `No truck route reaches this ${field}, which is ${PLACE_KINDS[kind]}. Select a nearby town, street or address.`
+  } else if (kind === 'feature' && field) {
+    message = `This ${field} is a geographical feature with no truck road nearby. Select a nearby town or road.`
+  } else if (kind === 'region' && field) {
+    message = `This ${field} is a broad area such as a county or state. Select a town, street or address in it.`
+  }
+  return { title: NO_ROUTE_TITLES[reason] ?? 'No truck route found', message, field }
+}
 
 const NO_ROUTE_REASONS = {
   origin_not_routable: "We couldn't find an accessible truck road near the origin. Try selecting a nearby street or town.",
@@ -50,11 +76,7 @@ function describeError(error) {
     case 'VALIDATION_ERROR':
       return { title: 'Some trip details need attention', message: 'Check the highlighted fields.', retry: false }
     case 'NO_ROUTE_FOUND':
-      return {
-        title: 'No truck route found',
-        message: NO_ROUTE_REASONS[error.details?.reason] ?? NO_ROUTE_REASONS.no_route,
-        retry: false,
-      }
+      return { ...noRouteDetails(error), retry: false }
     case 'RATE_LIMITED':
       return {
         title: 'Too many requests',
@@ -94,10 +116,20 @@ function describeError(error) {
   }
 }
 
+function focusField(id) {
+  const field = document.getElementById(id)
+  if (!field) return
+  field.focus()
+  field.select?.()
+  field.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' })
+}
+
 function warningText(warning) {
   if (warning.code === 'FEWER_ROUTES_AVAILABLE') {
     const available = warning.details?.available
-    return `The routing service found ${available === 1 ? 'only one distinct truck route' : `only ${available} distinct truck routes`} for this trip, not three. You can edit the trip to try other locations.`
+    return available === 1
+      ? 'Only one truck route is available between these locations.'
+      : `Only ${available} distinct truck routes are available between these locations, not three.`
   }
   if (warning.code === 'LOCATION_ADJUSTED') return locationAdjustedText(warning)
   if (warning.code === 'DUPLICATE_ROUTES_REMOVED')
@@ -128,6 +160,10 @@ function formatDistance(meters) {
 
 const isWeatherWarning = (warning) => warning.code?.startsWith('WEATHER_')
 
+// Informational warnings shown in the Notes box under the route list instead of as banners above it.
+const NOTE_WARNING_CODES = new Set(['FEWER_ROUTES_AVAILABLE', 'DUPLICATE_ROUTES_REMOVED'])
+const TRUCK_RESTRICTIONS_NOTE = 'Truck height, weight and hazardous-cargo restrictions are not checked on these routes.'
+
 function endpointKey(location) {
   return location ? `${location.latitude},${location.longitude}` : '-'
 }
@@ -139,6 +175,14 @@ function sameEndpoint(a, b) {
 function routeSetUsable(result, nowMs = Date.now()) {
   const expires = Date.parse(result?.route_set?.expires_at ?? '')
   return Boolean(result?.route_set?.id) && Number.isFinite(expires) && expires - nowMs > 5_000
+}
+
+function weatherStatusOf(routes) {
+  const statuses = new Set((routes ?? []).map((route) => route.weather_analysis_status).filter(Boolean))
+  if (statuses.size === 0) return null
+  if (statuses.size === 1 && statuses.has('complete')) return 'complete'
+  if (statuses.size === 1 && statuses.has('unavailable')) return 'unavailable'
+  return 'partial'
 }
 
 const VIEW_TITLES = {
@@ -192,6 +236,8 @@ export default function TripPlannerPage() {
   const [checkpointSelection, setCheckpointSelection] = useState({ key: null, id: null })
   const [weatherPlaying, setWeatherPlaying] = useState(false)
   const [updateError, setUpdateError] = useState(null)
+  const [weatherUpdated, setWeatherUpdated] = useState(null)
+  const updatingWeatherRef = useRef(false)
   const headingRef = useRef(null)
   const alertRef = useRef(null)
   const mapAreaRef = useRef(null)
@@ -276,7 +322,7 @@ export default function TripPlannerPage() {
       if (validation.errors) {
         setErrors(validation.errors)
         setView('form')
-        return
+        return { error: { code: 'VALIDATION_ERROR' } }
       }
       setErrors({})
       setUpdateError(null)
@@ -312,6 +358,7 @@ export default function TripPlannerPage() {
       } else if (outcome?.result && keepRouteId) {
         setSelection({ result: outcome.result, routeId: keepRouteId })
       }
+      return outcome
     },
     [planner, recalc, setView, setSubmittedKey, setSelection],
   )
@@ -447,6 +494,14 @@ export default function TripPlannerPage() {
           message={described.message}
           requestId={formError.requestId}
           onRetry={described.retry ? handleSubmit : undefined}
+          action={
+            described.field
+              ? {
+                  label: described.field === 'origin' ? 'Change origin' : 'Change destination',
+                  onClick: () => focusField(`${described.field}-input`),
+                }
+              : null
+          }
         />
       </div>
     )
@@ -461,12 +516,44 @@ export default function TripPlannerPage() {
   const warnings = (result?.warnings ?? [])
     .filter((warning) => !isWeatherWarning(warning))
     .map((warning) => ({ ...warning, text: warningText(warning) }))
+    .filter((warning) => warning.text)
+  const bannerWarnings = warnings.filter((warning) => !NOTE_WARNING_CODES.has(warning.code))
+  const resultNotes = [...warnings.filter((warning) => NOTE_WARNING_CODES.has(warning.code)).map((warning) => warning.text), TRUCK_RESTRICTIONS_NOTE]
   const tripWeather = recalc.shown?.weather ?? result?.weather ?? null
   const weatherBusy = recalc.status === 'loading'
   const weatherFetchedMs = useMemo(() => oldestWeatherFetchMs(routes), [routes])
   const weatherStale = useTimeReached(weatherFetchedMs === null ? null : weatherFetchedMs + WEATHER_FRESH_FOR_MS)
   const departurePassed = useTimeReached(result ? trip?.departureInstantMs : null)
   const retrievedParts = weatherFetchedMs === null ? null : formatEtaParts(weatherFetchedMs, trip?.timeZone ?? 'UTC')
+  const retrievedLabel = retrievedParts ? `${retrievedParts.shortDate}, ${retrievedParts.time} ${retrievedParts.zone}` : null
+  const showWeatherUpdated = weatherUpdated !== null && weatherUpdated === weatherFetchedMs && !weatherStale
+
+  const updateWeather = useCallback(async () => {
+    if (updatingWeatherRef.current || busy || weatherBusy) return
+    updatingWeatherRef.current = true
+    setWeatherUpdated(null)
+    try {
+      let outcome = null
+      if (routeSetUsable(planner.result)) {
+        outcome = await recalc.recalculate(shownInterval, {
+          kind: 'weather',
+          refreshWeather: true,
+          minimumStatus: weatherStatusOf(routes),
+        })
+      }
+      if (!outcome || outcome.error?.code === 'ROUTE_DATA_EXPIRED') outcome = await handleRegenerate()
+      const fresh = outcome?.data?.routes ?? outcome?.result?.routes
+      if (!fresh) return
+      const fetchedMs = oldestWeatherFetchMs(fresh)
+      if (fetchedMs === null || (weatherFetchedMs !== null && fetchedMs <= weatherFetchedMs)) return
+      setWeatherPlaying(false)
+      setWeatherHour(0)
+      if (outcome.data && forecast.data) forecast.refresh({ force: true })
+      setWeatherUpdated(fetchedMs)
+    } finally {
+      updatingWeatherRef.current = false
+    }
+  }, [busy, weatherBusy, planner.result, recalc, shownInterval, routes, handleRegenerate, weatherFetchedMs, setWeatherHour, forecast])
 
   const regenerating = view === 'details' && planner.status === 'loading'
   const resultsReady = showingResults && planner.status === 'success' && !tripUpdating
@@ -504,10 +591,10 @@ export default function TripPlannerPage() {
   if (showingDetails || regenerating) {
     heading = (
       <div className="min-w-0">
-        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-tight text-ink focus:outline-none sm:text-[1.75rem]">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold tracking-tight text-ink focus:outline-none sm:text-2xl">
           {detailsRoute ? `${detailsRoute.label} Details` : 'Route Details'}
         </h1>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
           <span className="wrap-break-word">{trip?.origin.label}</span>
           <ArrowRight className="size-3.5 shrink-0" aria-label="to" />
           <span className="wrap-break-word">{trip?.destination.label}</span>
@@ -518,10 +605,10 @@ export default function TripPlannerPage() {
   } else if (showingResults) {
     heading = (
       <div className="min-w-0">
-        <h1 ref={headingRef} tabIndex={-1} className="text-2xl font-bold tracking-tight text-ink focus:outline-none sm:text-[1.75rem]">
+        <h1 ref={headingRef} tabIndex={-1} className="text-xl font-bold tracking-tight text-ink focus:outline-none sm:text-2xl">
           {viewTitle}
         </h1>
-        <p className="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
+        <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-sm text-muted">
           <span className="wrap-break-word">{trip?.origin.label}</span>
           <ArrowRight className="size-3.5 shrink-0" aria-label="to" />
           <span className="wrap-break-word">{trip?.destination.label}</span>
@@ -531,7 +618,7 @@ export default function TripPlannerPage() {
   } else {
     heading = (
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-[1.75rem]">Plan Your Trip</h1>
+        <h1 className="text-xl font-bold tracking-tight text-ink sm:text-2xl">Plan Your Trip</h1>
         <p className="mt-1 text-sm text-muted">Enter your trip details to find available truck routes.</p>
       </div>
     )
@@ -585,11 +672,11 @@ export default function TripPlannerPage() {
           error: forecast.error,
           warnings: forecastWarnings,
           onRetry: forecastState === 'unavailable' ? forecast.refresh : forecast.retry,
-          onRefresh: __DEMO_MODE__ ? undefined : forecast.refresh,
+          onRefresh: __DEMO_MODE__ ? undefined : () => forecast.refresh({ force: true }),
           onRegenerate: handleRegenerate,
           refreshing: forecast.refreshing,
           refreshError: forecast.status === 'success' ? forecast.error : null,
-          stale: forecast.stale,
+          stale: forecast.stale && !weatherStale && !departurePassed,
         }}
         indices={corridorPoints.indices}
         scope={weatherScope}
@@ -649,19 +736,18 @@ export default function TripPlannerPage() {
             <p className="sr-only" role="status">
               {routes.length} route{routes.length === 1 ? '' : 's'} found.
             </p>
-            {warnings
-              .filter((warning) => warning.text)
-              .map((warning) => (
-                <div
-                  key={warning.code}
-                  className="flex gap-2.5 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-slate-800"
-                >
-                  <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                  <p>{warning.text}</p>
-                </div>
-              ))}
+            {bannerWarnings.map((warning) => (
+              <div
+                key={warning.code}
+                className="flex gap-2.5 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-slate-800"
+              >
+                <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                <p>{warning.text}</p>
+              </div>
+            ))}
             {weatherBusy && <Loader label="Retrieving weather forecasts along your routes…" />}
             <RecommendationBanner
+              collapsible
               recommendation={recommendation}
               routes={routes}
               onViewRoute={openDetails}
@@ -702,17 +788,14 @@ export default function TripPlannerPage() {
               timeZone={timeZone}
               recommendedRouteId={recommendedRouteId}
             />
-            <Note>Truck height, weight and hazardous-cargo restrictions are not checked on these routes.</Note>
+            <Note items={resultNotes} />
             {session.tripStorage && !session.tripStorage.saved && (
               <p className="text-xs text-muted">
                 This browser cannot keep this trip for a page refresh (its storage is full or turned off). It stays
                 available while you move between pages.
               </p>
             )}
-            <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted">
-              <span>{result.routing?.attribution ?? ROUTING_ATTRIBUTION}</span>
-              <WeatherAttribution />
-            </p>
+            <WeatherAttribution />
           </>
         )}
       </>
@@ -737,10 +820,10 @@ export default function TripPlannerPage() {
   const compareLayout = !detailsLayout && resultsReady && workspaceView === 'compare'
   const summaryLayout = !detailsLayout && resultsReady && workspaceView === 'summary'
   const weatherView = !detailsLayout && resultsReady && workspaceView === 'weather'
-  let gridColumns = 'lg:grid-cols-[minmax(22rem,35fr)_65fr]'
+  let gridColumns = 'lg:grid-cols-[minmax(22rem,42fr)_58fr]'
   if (detailsLayout || summaryLayout) gridColumns = 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:grid-cols-[minmax(26rem,44fr)_56fr]'
   else if (compareLayout) gridColumns = 'lg:grid-cols-1'
-  else if (weatherView) gridColumns = 'lg:grid-cols-[minmax(22rem,38fr)_62fr]'
+  else if (weatherView) gridColumns = 'lg:grid-cols-[minmax(22rem,42fr)_58fr]'
 
   const weatherLayer =
     weatherView && heatmap && forecastState === 'ready'
@@ -759,17 +842,17 @@ export default function TripPlannerPage() {
   return (
     <>
       <title>{`${pageTitle} · ${APP_NAME}`}</title>
-      <div className="container-page py-6 lg:py-8">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="container-page py-4 lg:py-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {heading}
           {(showingDetails || regenerating) && (
-            <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={backToRoutes} disabled={regenerating}>
+            <Button variant="outline" size="sm" onClick={backToRoutes} disabled={regenerating}>
               <ArrowLeft className="size-4" aria-hidden="true" />
               Back to Routes
             </Button>
           )}
           {showingResults && !detailsLayout && (
-            <Button variant="outline" className="min-h-11 sm:min-h-10" onClick={editTrip}>
+            <Button variant="outline" size="sm" onClick={editTrip}>
               <Pencil className="size-4" aria-hidden="true" />
               {busy ? 'Cancel' : 'Edit Trip'}
             </Button>
@@ -792,7 +875,7 @@ export default function TripPlannerPage() {
           </div>
         )}
         {showingResults && (demoInfo || !detailsLayout) && (
-          <div className="mt-4 flex flex-col gap-3">
+          <div className="mt-3 flex flex-col gap-3">
             {demoInfo && <DemoModeBanner compact scenario={demoInfo.scenario} notice={demoInfo.notice} />}
             {!detailsLayout && (
               <WorkspaceTabs view={workspaceView} onChange={changeView} disabled={planner.status !== 'success' || tripUpdating} />
@@ -800,27 +883,30 @@ export default function TripPlannerPage() {
           </div>
         )}
 
-        {resultsReady && !weatherView && (departurePassed || weatherStale || (recalc.status === 'expired' && !detailsLayout)) && (
-          <div className="mt-4">
+        {(resultsReady || regenerating) &&
+          (departurePassed || weatherStale || showWeatherUpdated || (recalc.status === 'expired' && !detailsLayout)) && (
+          <div className="mt-3">
             <TripStatusNotice
               expired={recalc.status === 'expired' && !detailsLayout}
               onRegenerate={handleRegenerate}
               departurePassed={departurePassed}
               onChangeDeparture={handleChangeDeparture}
               weatherStale={weatherStale}
-              weatherRetrievedLabel={retrievedParts ? `at ${retrievedParts.time} ${retrievedParts.zone} on ${retrievedParts.date}` : null}
-              onUpdateWeather={handleRetryWeather}
-              busy={weatherBusy}
+              weatherUpdated={showWeatherUpdated}
+              weatherRetrievedLabel={retrievedLabel}
+              onUpdateWeather={updateWeather}
+              onDismiss={() => setWeatherUpdated(null)}
+              busy={weatherBusy || regenerating}
             />
           </div>
         )}
 
-        <div className={`mt-5 grid grid-cols-1 gap-5 lg:items-start ${gridColumns}`}>
+        <div className={`mt-3 grid grid-cols-1 gap-4 lg:items-start ${gridColumns}`}>
           <section
             aria-label={detailsLayout ? 'Route details' : showingResults ? viewTitle : 'Trip details'}
             className={
               detailsLayout || showingResults
-                ? 'flex min-w-0 flex-col gap-4'
+                ? 'flex min-w-0 flex-col gap-3'
                 : 'rounded-xl border border-line bg-surface p-4 shadow-sm sm:p-5'
             }
           >
@@ -830,7 +916,7 @@ export default function TripPlannerPage() {
           <div
             ref={mapAreaRef}
             className={`relative scroll-mt-20 overflow-hidden rounded-xl border border-line bg-surface-2 shadow-sm ${
-              compareLayout ? 'h-88 sm:h-112' : 'lg:sticky lg:top-20 lg:order-none lg:h-[calc(100svh-7rem)] lg:min-h-136'
+              compareLayout ? 'h-88 sm:h-112' : 'lg:sticky lg:top-20 lg:order-none lg:h-[calc(100svh-6rem)] lg:min-h-120'
             } ${
               detailsLayout ? 'order-first h-128 sm:h-136' : weatherView ? 'order-first h-104 sm:h-112' : compareLayout ? '' : 'h-88 sm:h-112'
             }`}

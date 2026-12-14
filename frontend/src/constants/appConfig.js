@@ -59,4 +59,13 @@ export const ROUTES = Object.freeze({
 
 export const HOW_IT_WORKS_ID = 'how-it-works'
 
-export const ROUTING_ATTRIBUTION = '© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors'
+export const WEATHER_ATTRIBUTION = 'Weather data by Open-Meteo.com'
+
+// Provider credits required by openrouteservice's terms, OpenStreetMap's ODbL and Open-Meteo's CC BY 4.0.
+// Shown in the map's compact attribution control (ⓘ). MapLibre renders these as HTML, so they are fixed
+// strings here and never server text. Demo data comes from neither provider, so demo builds show none.
+export const MAP_PROVIDER_ATTRIBUTION = [
+  '<a href="https://openrouteservice.org/" target="_blank" rel="noopener noreferrer">© openrouteservice.org by HeiGIT</a>',
+  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">Map data © OpenStreetMap contributors</a>',
+  `<a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">${WEATHER_ATTRIBUTION}</a>`,
+]

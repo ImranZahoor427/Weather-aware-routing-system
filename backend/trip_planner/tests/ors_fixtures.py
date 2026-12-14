@@ -103,16 +103,18 @@ def three_options(**overrides):
 
 
 def geocode_feature(label, lat, lon, *, gid="whosonfirst:locality:85940195", layer="locality", locality=None,
-                    region=None, country="United States", country_a="USA", postalcode=None):
+                    region=None, region_a=None, country="United States", country_a="USA", postalcode=None,
+                    name=None):
     properties = {
         "id": gid.rsplit(":", 1)[-1],
         "gid": gid,
         "layer": layer,
         "source": "whosonfirst",
-        "name": label.split(",")[0],
+        "name": name or label.split(",")[0],
         "country": country,
         "country_a": country_a,
         "region": region,
+        "region_a": region_a,
         "locality": locality,
         "postalcode": postalcode,
         "label": label,

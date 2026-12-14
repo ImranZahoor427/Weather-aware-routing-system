@@ -13,6 +13,10 @@ class GeocodedLocation:
     country: str | None = None
     country_code: str | None = None
     postal_code: str | None = None
+    name: str | None = None
+    region_code: str | None = None
+    kind: str | None = None
+    place_type: str | None = None
 
 
 @dataclass(frozen=True)

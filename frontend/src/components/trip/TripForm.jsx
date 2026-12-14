@@ -1,4 +1,6 @@
 import { ArrowDownUp, ArrowRight, MapPin, Navigation, RotateCcw, Search } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { timeZoneAt } from '../../utils/timeZoneLookup'
 import Button from '../common/Button'
 import DepartureDateTime from './DepartureDateTime'
 import LoadWeightInput from './LoadWeightInput'
@@ -8,6 +10,35 @@ import { resolveDeparture } from './tripFormModel'
 
 export default function TripForm({ form, onChange, errors, onSubmit, submitting, alert, onShowResults, onReset, hasTrip = false }) {
   const update = (patch) => onChange({ ...form, ...patch })
+  const latest = useRef({ form, onChange })
+  useEffect(() => {
+    latest.current = { form, onChange }
+  })
+
+  const origin = form.origin.location
+  const originKey = origin ? `${origin.latitude},${origin.longitude}` : null
+  const previousOriginKey = useRef(originKey)
+  useEffect(() => {
+    if (originKey === previousOriginKey.current) return
+    previousOriginKey.current = originKey
+    if (!originKey || form.departure.zoneSource === 'manual') return
+    let cancelled = false
+    const [latitude, longitude] = originKey.split(',').map(Number)
+    timeZoneAt(latitude, longitude).then((zone) => {
+      const current = latest.current.form
+      const still = current.origin.location
+      if (cancelled || !zone || !still || `${still.latitude},${still.longitude}` !== originKey) return
+      if (current.departure.zoneSource === 'manual') return
+      if (current.departure.timeZone === zone && current.departure.zoneSource === 'origin') return
+      latest.current.onChange({
+        ...current,
+        departure: { ...current.departure, timeZone: zone, zoneSource: 'origin', ambiguityChoice: null },
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [originKey, form.departure.zoneSource])
 
   return (
     <form
@@ -21,6 +52,7 @@ export default function TripForm({ form, onChange, errors, onSubmit, submitting,
     >
       <div className="flex flex-col gap-3">
         <LocationAutocomplete
+          id="origin"
           label="Origin"
           icon={MapPin}
           placeholder="Search a city, address or postal code"
@@ -39,6 +71,7 @@ export default function TripForm({ form, onChange, errors, onSubmit, submitting,
           </button>
         </div>
         <LocationAutocomplete
+          id="destination"
           label="Destination"
           icon={Navigation}
           placeholder="Search a city, address or postal code"

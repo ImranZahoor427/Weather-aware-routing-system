@@ -1,8 +1,8 @@
 export default function StatTile({ icon: Icon, label, value, detail }) {
   return (
-    <div className="flex min-w-0 items-start gap-2.5 rounded-xl border border-line bg-surface p-3">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
-        <Icon className="size-4.5" aria-hidden="true" />
+    <div className="flex min-w-0 items-start gap-2 rounded-lg border border-line bg-surface px-2.5 py-2">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <Icon className="size-4" aria-hidden="true" />
       </span>
       <div className="min-w-0">
         <dt className="text-xs text-muted">{label}</dt>

@@ -12,6 +12,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@photostructure/tz-lookup": "11.8.0",
     "axios": "^1.22.0",
     "lucide-react": "^1.88.0",
     "maplibre-gl": "^6.21.0",

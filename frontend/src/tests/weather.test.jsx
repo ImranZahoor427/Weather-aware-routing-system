@@ -162,10 +162,7 @@ describe('weather components', () => {
     expect(within(popup).getByText('Overcast')).toBeInTheDocument()
     expect(within(popup).getByText(/Rain and snow: hourly averages, \d{1,2}:\d{2} [AP]M–/)).toBeInTheDocument()
     expect(within(popup).getByText(/after departure/)).toBeInTheDocument()
-    expect(within(popup).getByRole('link', { name: /Weather data by Open-Meteo\.com/ })).toHaveAttribute(
-      'rel',
-      'noopener noreferrer',
-    )
+    expect(within(popup).queryByRole('link', { name: /Weather data by Open-Meteo\.com/ })).not.toBeInTheDocument()
     expect(popup).toHaveTextContent(/Risk\s*Not evaluated/)
     expect(popup).not.toHaveTextContent(/safe|recommend/i)
   })
@@ -181,7 +178,7 @@ describe('weather components', () => {
     expect(value('Snow, hourly avg')).toHaveTextContent('<0.01 in/hr')
     expect(within(popup).getByRole('img', { name: 'Overcast' })).toBeInTheDocument()
     expect(within(popup).getByText('Available')).toBeInTheDocument()
-    expect(within(popup).getByRole('link', { name: /Weather data by Open-Meteo\.com/ })).toBeInTheDocument()
+    expect(within(popup).queryByRole('link', { name: /Weather data by Open-Meteo\.com/ })).not.toBeInTheDocument()
   })
 
   it('popup shows missing values as unavailable, never as zero', () => {
@@ -324,6 +321,6 @@ describe('weather in the planner', () => {
     expect(within(table).getAllByText('Outside forecast range')).toHaveLength(2)
     const lastRow = within(table).getAllByRole('row').at(-1)
     expect(within(lastRow).getAllByText('—')).toHaveLength(3)
-    expect(screen.getAllByRole('link', { name: /Weather data by Open-Meteo\.com/ }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole('link', { name: /Weather data by Open-Meteo\.com/ })).not.toBeInTheDocument()
   })
 })

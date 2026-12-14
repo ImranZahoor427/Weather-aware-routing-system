@@ -135,8 +135,8 @@ describe('validateTripForm', () => {
     const { payload, trip, errors } = validateTripForm(completeForm(), NOW)
     expect(errors).toBeUndefined()
     expect(payload).toEqual({
-      origin: { label: CHICAGO.label, latitude: CHICAGO.latitude, longitude: CHICAGO.longitude },
-      destination: { label: DETROIT.label, latitude: DETROIT.latitude, longitude: DETROIT.longitude },
+      origin: { label: CHICAGO.label, latitude: CHICAGO.latitude, longitude: CHICAGO.longitude, result_type: 'locality' },
+      destination: { label: DETROIT.label, latitude: DETROIT.latitude, longitude: DETROIT.longitude, result_type: 'locality' },
       departure_time: '2026-12-10T08:00:00-06:00',
       load_weight_lbs: 40000,
       sampling_interval_miles: 25,
@@ -249,6 +249,7 @@ describe('checkpoint display helpers', () => {
   it('formats ETAs with date, time and zone in the trip time zone', () => {
     expect(formatEtaParts('2026-12-10T14:00:00Z', 'America/Chicago')).toEqual({
       date: 'Thu, Dec 10',
+      shortDate: 'Dec 10',
       time: '8:00 AM',
       zone: 'CST',
       full: 'Thu, Dec 10, 2026, 8:00 AM CST',
@@ -294,5 +295,14 @@ describe('checkpoint display helpers', () => {
     expect(checkpointsToGeoJson([{ ...routes[0], checkpoints: [] }], 'route-1').features).toEqual([])
     expect(selectedCheckpointToGeoJson(null).features).toEqual([])
     expect(selectedCheckpointToGeoJson(routes[0].checkpoints[1]).features[0].properties.id).toBe('route-1-cp-1')
+  })
+})
+
+describe('location type in the plan request', () => {
+  it('sends a valid result type and drops a malformed one', () => {
+    const form = completeForm()
+    const odd = { ...form, origin: { ...form.origin, location: { ...form.origin.location, result_type: 'Bad Type!' } } }
+    expect(validateTripForm(form, NOW).payload.origin.result_type).toBe('locality')
+    expect(validateTripForm(odd, NOW).payload.origin).not.toHaveProperty('result_type')
   })
 })

@@ -1,4 +1,4 @@
-import { CircleAlert, RotateCw } from 'lucide-react'
+import { CircleAlert, Pencil, RotateCw } from 'lucide-react'
 import Button from './Button'
 
 export default function ErrorState({
@@ -7,6 +7,7 @@ export default function ErrorState({
   requestId,
   onRetry,
   retryLabel = 'Try again',
+  action = null,
   className = '',
 }) {
   return (
@@ -16,11 +17,21 @@ export default function ErrorState({
         <p className="text-sm font-semibold text-ink">{title}</p>
         {message && <p className="mt-1 text-sm wrap-break-word text-slate-700">{message}</p>}
         {requestId && <p className="mt-1 text-xs text-muted">Reference: {requestId}</p>}
-        {onRetry && (
-          <Button variant="outline" className="mt-3" onClick={onRetry}>
-            <RotateCw className="size-4" aria-hidden="true" />
-            {retryLabel}
-          </Button>
+        {(onRetry || action) && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {action && (
+              <Button variant="outline" onClick={action.onClick}>
+                <Pencil className="size-4" aria-hidden="true" />
+                {action.label}
+              </Button>
+            )}
+            {onRetry && (
+              <Button variant="outline" onClick={onRetry}>
+                <RotateCw className="size-4" aria-hidden="true" />
+                {retryLabel}
+              </Button>
+            )}
+          </div>
         )}
       </div>
     </div>

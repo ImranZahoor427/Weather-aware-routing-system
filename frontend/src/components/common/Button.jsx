@@ -13,6 +13,7 @@ const VARIANTS = {
 }
 
 const SIZES = {
+  sm: 'min-h-11 px-3 text-sm sm:min-h-9',
   md: 'min-h-11 px-4 text-sm sm:min-h-10',
   lg: 'h-12 px-6 text-base',
 }

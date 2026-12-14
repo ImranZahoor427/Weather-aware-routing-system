@@ -323,8 +323,9 @@ describe('Corridor forecast on the Weather Map', () => {
       .mockResolvedValueOnce(current(forecastMixed))
     const user = await planChicagoDetroit()
     await openWeatherMap(user)
-    expect(await screen.findByText(/Newer forecasts may be available/)).toBeInTheDocument()
+    expect(await screen.findByText('Weather may be outdated')).toBeInTheDocument()
     expect(details()).toHaveTextContent(/Last retrieved\s*\w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M/)
+    expect(screen.queryByText(/Newer forecasts may be available/)).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Refresh Forecast' }))
     expect(await screen.findByText(/The forecast could not be refreshed/)).toBeInTheDocument()
@@ -332,9 +333,10 @@ describe('Corridor forecast on the Weather Map', () => {
     expect(summary()).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Refresh Forecast' }))
-    await waitFor(() => expect(screen.queryByText(/Newer forecasts may be available/)).not.toBeInTheDocument())
-    expect(screen.queryByText(/The forecast could not be refreshed/)).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText(/The forecast could not be refreshed/)).not.toBeInTheDocument())
     expect(fetchCorridorForecast).toHaveBeenCalledTimes(3)
+    expect(vi.mocked(fetchCorridorForecast).mock.calls[0][1]).not.toHaveProperty('refresh')
+    expect(vi.mocked(fetchCorridorForecast).mock.calls[2][1]).toMatchObject({ refresh: true })
   })
 
   it('a new load requests a new forecast with that load; the trip risk comes only from the trip analysis', async () => {

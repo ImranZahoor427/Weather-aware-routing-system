@@ -7,6 +7,7 @@ from rest_framework.exceptions import ValidationError
 
 from .constants import (
     DEPARTURE_PAST_GRACE,
+    LOCATION_KINDS,
     LOCATION_LABEL_MAX_LENGTH,
     LOCATION_QUERY_MAX_LENGTH,
     LOCATION_QUERY_MIN_LENGTH,
@@ -46,6 +47,27 @@ def validate_longitude(value):
     if not -180 <= longitude <= 180:
         raise ValidationError("Longitude must be between -180 and 180.", code="out_of_range")
     return longitude
+
+
+def validate_flag(value):
+    if not isinstance(value, bool):
+        raise ValidationError("Must be true or false.", code="invalid_type")
+    return value
+
+
+_RESULT_TYPE = re.compile(r"[a-z_]{1,40}")
+
+
+def validate_result_type(value):
+    if not isinstance(value, str) or not _RESULT_TYPE.fullmatch(value):
+        raise ValidationError("Result type must be a short lowercase identifier.", code="invalid")
+    return value
+
+
+def validate_location_kind(value):
+    if value not in LOCATION_KINDS:
+        raise ValidationError("Location kind is not recognised.", code="invalid")
+    return value
 
 
 def validate_load_weight_lbs(value):

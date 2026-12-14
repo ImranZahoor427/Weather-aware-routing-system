@@ -98,8 +98,8 @@ describe('Trip planner page', () => {
     expect(planTrip).toHaveBeenCalledTimes(1)
     const [payload, options] = vi.mocked(planTrip).mock.calls[0]
     expect(payload).toEqual({
-      origin: { label: CHICAGO.label, latitude: CHICAGO.latitude, longitude: CHICAGO.longitude },
-      destination: { label: DETROIT.label, latitude: DETROIT.latitude, longitude: DETROIT.longitude },
+      origin: { label: CHICAGO.label, latitude: CHICAGO.latitude, longitude: CHICAGO.longitude, result_type: 'locality' },
+      destination: { label: DETROIT.label, latitude: DETROIT.latitude, longitude: DETROIT.longitude, result_type: 'locality' },
       departure_time: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:00:00[+-]\d{2}:\d{2}$/),
       load_weight_lbs: 40000,
       sampling_interval_miles: 50,
@@ -115,7 +115,7 @@ describe('Trip planner page', () => {
     expect(routeRadios()).toHaveLength(3)
     expect(routeRadios()[0]).toBeChecked()
     expect(screen.getAllByText('7 / 7 weather forecasts available')).toHaveLength(3)
-    expect(screen.getByRole('link', { name: /Weather data by Open-Meteo\.com/ })).toHaveAttribute('href', 'https://open-meteo.com/')
+    expect(screen.queryByRole('link', { name: /Weather data by Open-Meteo\.com/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: /Weather forecasts are/ })).not.toBeInTheDocument()
     expect(screen.getByText('283 mi')).toBeInTheDocument()
     expect(screen.getByText('4 h 30 min')).toBeInTheDocument()
@@ -129,9 +129,12 @@ describe('Trip planner page', () => {
     expect(screen.getByText('Standard truck route')).toBeInTheDocument()
     expect(screen.getByText('Shortest distance')).toBeInTheDocument()
     expect(screen.getByText('Avoids highways')).toBeInTheDocument()
-    expect(
-      screen.getByText('© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors'),
-    ).toBeInTheDocument()
+    expect(screen.queryByText(/openrouteservice\.org by HeiGIT/)).not.toBeInTheDocument()
+    const credits = FakeMap.instances.at(-1).options.attributionControl
+    expect(credits.compact).toBe(true)
+    expect(credits.customAttribution.join(' ')).toMatch(/© openrouteservice\.org by HeiGIT/)
+    expect(credits.customAttribution.join(' ')).toMatch(/Map data © OpenStreetMap contributors/)
+    expect(credits.customAttribution.join(' ')).toMatch(/href="https:\/\/open-meteo\.com\/"[^>]*>Weather data by Open-Meteo\.com/)
   })
 
   it('keeps the selected route in sync between the cards and the map', async () => {
@@ -167,7 +170,7 @@ describe('Trip planner page', () => {
     await fillTrip(user)
     await user.click(screen.getByRole('button', { name: 'Find Routes' }))
 
-    expect(await screen.findByText(/only one distinct truck route for this trip, not three/)).toBeInTheDocument()
+    expect(await screen.findByText('Only one truck route is available between these locations.')).toBeInTheDocument()
     expect(routeRadios()).toHaveLength(1)
   })
 
@@ -232,9 +235,12 @@ describe('Trip planner page', () => {
     await user.click(screen.getByRole('button', { name: 'Find Routes' }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('No truck route found')
+    expect(alert).toHaveTextContent('No truck road near the origin')
     expect(alert).toHaveTextContent("We couldn't find an accessible truck road near the origin. Try selecting a nearby street or town.")
     expect(within(alert).queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument()
+    await user.click(within(alert).getByRole('button', { name: 'Change origin' }))
+    expect(screen.getByRole('combobox', { name: 'Origin' })).toHaveFocus()
+    expect(screen.getByRole('combobox', { name: 'Origin' })).not.toHaveValue('')
   })
 
   it('explains a trip beyond the routing distance limit', async () => {

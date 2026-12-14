@@ -169,6 +169,7 @@ export function formatEtaParts(value, timeZone) {
   const time = `${parts.hour}:${parts.minute} ${parts.dayPeriod}`
   return {
     date: `${parts.weekday}, ${parts.month} ${parts.day}`,
+    shortDate: `${parts.month} ${parts.day}`,
     time,
     zone: parts.timeZoneName,
     full: `${parts.weekday}, ${parts.month} ${parts.day}, ${parts.year}, ${time} ${parts.timeZoneName}`,

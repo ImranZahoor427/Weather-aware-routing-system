@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { loadTripApi } from '../services/loadTripApi'
 
+const WEATHER_STATUS_RANK = { unavailable: 0, partial: 1, complete: 2 }
+
+export const WEATHER_REFRESH_INCOMPLETE = {
+  code: 'WEATHER_REFRESH_INCOMPLETE',
+  message: 'New forecasts could not be retrieved for every checkpoint, so the previous weather is kept.',
+}
+
 const INITIAL = {
   key: null,
   status: 'idle',
@@ -41,7 +48,7 @@ export function useCheckpointRecalculation(planKey, routeSet, baseTrip, initial 
   }, [planKey])
 
   const recalculate = useCallback(
-    async (interval, { kind = 'interval', trip = null } = {}) => {
+    async (interval, { kind = 'interval', trip = null, refreshWeather = false, minimumStatus = null } = {}) => {
       controllerRef.current?.abort()
       const requestNumber = ++latestRef.current
       const keep = (previous) => (previous.key === planKey ? previous.shown : null)
@@ -59,12 +66,20 @@ export function useCheckpointRecalculation(planKey, routeSet, baseTrip, initial 
         key: planKey, status: 'loading', kind, requestedInterval: interval, requestedTrip: target, shown: keep(previous), error: null,
       }))
       const options = { signal: controller.signal }
+      if (refreshWeather) options.refreshWeather = true
       if (baseTrip && target.departureInstantMs !== baseTrip.departureInstantMs) options.departureTime = target.departureTime
       if (baseTrip && target.loadWeightLbs !== baseTrip.loadWeightLbs) options.loadWeightLbs = target.loadWeightLbs
       try {
         const { recalculateCheckpoints } = await loadTripApi()
         const data = await recalculateCheckpoints(routeSet.id, interval, options)
         if (requestNumber !== latestRef.current) return null
+        if (refreshWeather && (WEATHER_STATUS_RANK[data.weather_analysis_status] ?? 0) < (WEATHER_STATUS_RANK[minimumStatus] ?? 0)) {
+          const error = WEATHER_REFRESH_INCOMPLETE
+          setState((previous) => ({
+            key: planKey, status: 'error', kind, requestedInterval: interval, requestedTrip: target, shown: keep(previous), error,
+          }))
+          return { error }
+        }
         const routes = Object.fromEntries((data.routes ?? []).map((route) => [route.id, route]))
         const shownTrip = { ...target, samplingIntervalMiles: data.sampling_interval_miles }
         shownTripRef.current = shownTrip

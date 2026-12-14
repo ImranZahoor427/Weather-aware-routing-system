@@ -2,6 +2,8 @@ import { DEFAULT_SAMPLING_INTERVAL_MILES, SAMPLING_INTERVALS_MILES } from '../..
 import { defaultDeparture, getBrowserTimeZone, resolveWallTime, toOffsetIso, wallDateTime } from '../../utils/dateTime'
 import { parseLoadWeight } from '../../utils/loadWeight'
 
+const LOCATION_KINDS = new Set(['settlement', 'street', 'address', 'place', 'feature', 'region'])
+
 export function initialTripForm(nowMs = Date.now(), timeZone = getBrowserTimeZone()) {
   return {
     origin: { text: '', location: null },
@@ -72,7 +74,12 @@ export function validateTripForm(form, nowMs = Date.now()) {
 
   if (Object.keys(errors).length) return { errors }
 
-  const toApiLocation = ({ label, latitude, longitude }) => ({ label, latitude, longitude })
+  const toApiLocation = ({ label, latitude, longitude, result_type: resultType, kind }) => {
+    const location = { label, latitude, longitude }
+    if (typeof resultType === 'string' && /^[a-z_]{1,40}$/.test(resultType)) location.result_type = resultType
+    if (LOCATION_KINDS.has(kind)) location.kind = kind
+    return location
+  }
   const payload = {
     origin: toApiLocation(form.origin.location),
     destination: toApiLocation(form.destination.location),

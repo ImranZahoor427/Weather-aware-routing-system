@@ -161,6 +161,18 @@ Search and trip endpoints have per-IP rate limits (e.g. trip planning 5/min; hea
 - Missing weather is *Unavailable*: no score, never Low.
 - Shared boundaries go to the higher band, so exactly 1.00 in/hr rain and 3.00 in/hr snow stay Severe.
 
+**Reading the bands:**
+- **Wind:** the assessment writes wind bands as whole numbers (25–34, 35–44, 45–54). They are read as continuous ranges, so 34.99 mph is Moderate and 35.00 mph is High. Speeds are never rounded before they are classified.
+- **Rain and snow:** where two ranges share a boundary (0.25, 0.50, 1.00 in/hr rain; 1.0, 2.0, 3.0 in/hr snow), the value goes to the higher risk. Only values strictly above 1.00 in/hr rain or 3.00 in/hr snow are No Travel.
+- **Load:** exactly 30,000 lb or exactly 40,000 lb does not trigger a load rule.
+
+**How weather is measured:**
+- **Wind:** the sustained 10 m wind speed (`wind_speed_10m`), requested in mph. Gusts are not used.
+- **Rain:** liquid rain plus showers over the hour (`rain` + `showers`), mm converted to in/hr. Snowfall is not counted as rain.
+- **Snow:** snowfall depth (`snowfall`), cm converted to in/hr. This is depth, not water equivalent.
+- **Units:** conversions use the units Open-Meteo reports in each response, with exact decimal factors (1 in = 25.4 mm = 2.54 cm; 1 mph = 0.44704 m/s).
+- **Timing:** wind is interpolated linearly between the two forecast hours around the checkpoint ETA. Rain and snow use the hour that contains the ETA. Current weather is never used in place of the ETA forecast.
+
 Full rules and decisions: [docs/RISK_RULES.md](docs/RISK_RULES.md), [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
 
 ## Recommendation

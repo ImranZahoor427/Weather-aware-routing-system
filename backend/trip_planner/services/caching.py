@@ -3,7 +3,7 @@ import json
 
 from django.core.cache import caches
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def cache_key(namespace, base_url, params):

@@ -27,6 +27,13 @@ function current(forecast) {
   return copy
 }
 
+function retrievedNow(response) {
+  const copy = structuredClone(response)
+  const now = new Date(Math.floor(Date.now() / 1000) * 1000).toISOString().replace('.000Z', 'Z')
+  for (const route of copy.routes) for (const checkpoint of route.checkpoints ?? []) if (checkpoint.weather) checkpoint.weather.fetched_at = now
+  return copy
+}
+
 async function choose(user, label, query, option) {
   await user.type(screen.getByRole('combobox', { name: label }), query)
   await user.click(await screen.findByRole('option', { name: new RegExp(option) }))
@@ -253,9 +260,110 @@ describe('Trip session', () => {
 
   it('says when the checkpoint weather is older than the freshness policy, keeping the results', async () => {
     await planChicagoDetroit()
-    expect(await screen.findByText('Weather may need updating')).toBeInTheDocument()
-    expect(screen.getByText(/This weather was retrieved at .* on \w{3}, Dec 8\. Newer forecasts may be available\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Update weather and risk' })).toBeInTheDocument()
+    expect(await screen.findByText('Weather may be outdated')).toBeInTheDocument()
+    expect(screen.getByText(/^Last updated: Dec 8, \d{1,2}:\d{2}\s[AP]M \S+$/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update weather' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: /^Recommended route: Route 1/ })).toBeInTheDocument()
+  })
+})
+
+describe('Manual weather refresh', () => {
+  beforeEach(() => {
+    resetFakeMaps()
+    vi.mocked(searchLocations).mockReset().mockImplementation(fakeSearch)
+    vi.mocked(planTrip).mockReset().mockResolvedValue(fresh(planMixed))
+    vi.mocked(recalculateCheckpoints).mockReset().mockResolvedValue(retrievedNow(recalcLoad0))
+    vi.mocked(fetchCorridorForecast).mockReset().mockResolvedValue(current(forecastMixed))
+  })
+
+  it('restores outdated weather after a reload without refreshing it, and refreshes only on request', async () => {
+    const { view } = await planChicagoDetroit()
+    expect(await screen.findByText('Weather may be outdated')).toBeInTheDocument()
+    await refresh(view)
+    expect(await screen.findByText('Weather may be outdated')).toBeInTheDocument()
+    await act(async () => window.dispatchEvent(new Event('focus')))
+    await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    expectNoTripRequests()
+  })
+
+  it('updates weather on the same routes, resets the forecast hour and refreshes the forecast', async () => {
+    const { user } = await planChicagoDetroit()
+    await openWeatherMap(user)
+    fireEvent.change(slider(), { target: { value: '12' } })
+    const routeSetId = planMixed.route_set.id
+
+    await user.click(screen.getByRole('button', { name: 'Update weather' }))
+
+    expect(await screen.findByText('Weather updated')).toBeInTheDocument()
+    expect(screen.getByText(/^Last updated: \w{3} \d{1,2}, \d{1,2}:\d{2}\s[AP]M \S+$/)).toBeInTheDocument()
+    expect(screen.queryByText('Weather may be outdated')).not.toBeInTheDocument()
+    expect(recalculateCheckpoints).toHaveBeenCalledTimes(1)
+    const [setId, , options] = vi.mocked(recalculateCheckpoints).mock.calls[0]
+    expect(setId).toBe(routeSetId)
+    expect(options).toMatchObject({ refreshWeather: true })
+    expect(options).not.toHaveProperty('departureTime')
+    await waitFor(() => expect(fetchCorridorForecast).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(fetchCorridorForecast).mock.calls[1][1]).toMatchObject({ refresh: true })
+    await waitFor(() => expect(slider()).toHaveValue('0'))
+    expect(planTrip).toHaveBeenCalledTimes(1)
+
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('Weather updated')).not.toBeInTheDocument()
+    expect(stored('trip')).toBeTruthy()
+  })
+
+  it('ignores repeated clicks while an update is running', async () => {
+    let resolve
+    vi.mocked(recalculateCheckpoints).mockReturnValue(new Promise((done) => (resolve = done)))
+    await planChicagoDetroit()
+    const button = await screen.findByRole('button', { name: 'Update weather' })
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(await screen.findByRole('button', { name: 'Updating…' })).toBeDisabled()
+    await act(async () => resolve(retrievedNow(recalcLoad0)))
+    expect(await screen.findByText('Weather updated')).toBeInTheDocument()
+    expect(recalculateCheckpoints).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the previous weather and offers a retry when the update fails', async () => {
+    vi.mocked(recalculateCheckpoints).mockRejectedValue(
+      new ApiError('The weather provider is temporarily unavailable.', { code: 'UPSTREAM_UNAVAILABLE' }),
+    )
+    const { user } = await planChicagoDetroit()
+    await user.click(await screen.findByRole('button', { name: 'Update weather' }))
+
+    expect(await screen.findByText('Weather forecasts could not be retrieved')).toBeInTheDocument()
+    expect(screen.getByText('Weather may be outdated')).toBeInTheDocument()
+    expect(screen.queryByText('Weather updated')).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Recommended route: Route 1/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update weather' })).toBeEnabled()
+    expect(planTrip).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not report success when the new forecasts are less complete than the shown ones', async () => {
+    const partial = retrievedNow(recalcLoad0)
+    partial.weather_analysis_status = 'unavailable'
+    vi.mocked(recalculateCheckpoints).mockResolvedValue(partial)
+    const { user } = await planChicagoDetroit()
+    await user.click(await screen.findByRole('button', { name: 'Update weather' }))
+
+    expect(await screen.findByText(/New forecasts could not be retrieved for every checkpoint/)).toBeInTheDocument()
+    expect(screen.queryByText('Weather updated')).not.toBeInTheDocument()
+    expect(screen.getByText('Weather may be outdated')).toBeInTheDocument()
+  })
+
+  it('finds routes again with the same inputs when the stored routes have expired', async () => {
+    vi.mocked(recalculateCheckpoints).mockRejectedValue(
+      new ApiError('The route data for this trip has expired.', { status: 410, code: 'ROUTE_DATA_EXPIRED' }),
+    )
+    const { user } = await planChicagoDetroit()
+    const firstPayload = vi.mocked(planTrip).mock.calls[0][0]
+    vi.mocked(planTrip).mockResolvedValue(retrievedNow(fresh(planMixed)))
+
+    await user.click(await screen.findByRole('button', { name: 'Update weather' }))
+
+    expect(await screen.findByText('Weather updated')).toBeInTheDocument()
+    expect(planTrip).toHaveBeenCalledTimes(2)
+    expect(vi.mocked(planTrip).mock.calls[1][0]).toEqual(firstPayload)
   })
 })

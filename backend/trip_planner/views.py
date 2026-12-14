@@ -58,6 +58,7 @@ class CheckpointRecalculationView(APIView):
             data["sampling_interval_miles"],
             data["departure_time_utc"],
             data.get("load_weight_lbs"),
+            refresh_weather=data["refresh_weather"],
         )
         return Response(result, headers=PRIVATE)
 
@@ -69,5 +70,7 @@ class CorridorForecastView(APIView):
         serializer = CorridorForecastSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        result = CorridorForecastService().forecast(data["route_set_id"], data.get("load_weight_lbs"))
+        result = CorridorForecastService().forecast(
+            data["route_set_id"], data.get("load_weight_lbs"), refresh=data["refresh"]
+        )
         return Response(result, headers=PRIVATE)

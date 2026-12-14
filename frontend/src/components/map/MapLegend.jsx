@@ -89,7 +89,7 @@ export default function MapLegend({
       role="group"
       aria-label="Map legend"
       data-map-legend-panel
-      className="pointer-events-auto flex max-h-[45%] min-h-0 w-72 max-w-full flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface/95 px-3 py-2.5 text-xs shadow-md sm:max-h-none"
+      className="pointer-events-auto relative flex max-h-[45%] min-h-0 w-72 max-w-full flex-col gap-2 overflow-y-auto overscroll-contain rounded-lg border border-line bg-surface/95 px-3 py-2.5 text-xs shadow-md sm:max-h-none"
     >
       {routes.length > 0 && (
         <div className={SECTION}>

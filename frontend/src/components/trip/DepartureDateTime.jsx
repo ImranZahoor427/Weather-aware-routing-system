@@ -64,8 +64,12 @@ export default function DepartureDateTime({ id: idProp, value, onChange, resolut
         icon={Globe}
         options={options}
         value={value.timeZone}
-        onChange={(event) => update({ timeZone: event.target.value, ambiguityChoice: null })}
-        hint={`Date and time are in ${value.timeZone.replaceAll('_', ' ')} (currently ${zoneNow}). Use the time zone at your origin.`}
+        onChange={(event) => update({ timeZone: event.target.value, zoneSource: 'manual', ambiguityChoice: null })}
+        hint={
+          value.zoneSource === 'origin'
+            ? `Set from your origin: ${value.timeZone.replaceAll('_', ' ')} (currently ${zoneNow}). Change it if needed.`
+            : `Date and time are in ${value.timeZone.replaceAll('_', ' ')} (currently ${zoneNow}). Use the time zone at your origin.`
+        }
       />
 
       {resolution?.status === 'ambiguous' && (

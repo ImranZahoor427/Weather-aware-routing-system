@@ -98,7 +98,7 @@ export default function RouteDetails({
   const retrying = recalc.kind === 'weather'
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {routes.length > 1 && (
         <Select
           className="[&_select]:h-11"
@@ -116,7 +116,7 @@ export default function RouteDetails({
         <h2 id="route-summary-heading" className="sr-only">
           Route summary
         </h2>
-        <dl className="grid grid-cols-2 gap-2.5">
+        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
           <StatTile icon={RouteIcon} label="Total Distance" value={formatMiles(route.distance_miles)} />
           <StatTile icon={Clock} label="Estimated Travel Time" value={formatDuration(route.duration_seconds)} />
           <StatTile

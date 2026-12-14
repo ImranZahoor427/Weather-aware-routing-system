@@ -86,6 +86,35 @@ describe('recommendation states', () => {
     expect(screen.queryByText(/safe route|safest/i)).not.toBeInTheDocument()
   })
 
+  it('collapsible recommendation starts compact and expands to show the explanation', async () => {
+    const user = userEvent.setup()
+    const { routes, recommendation } = demo.mixed
+    const recommended = routes.find((route) => route.id === recommendation.route_id)
+    const onViewRoute = vi.fn()
+    render(
+      <RecommendationBanner
+        collapsible
+        recommendation={readRecommendation(recommendation, routes)}
+        routes={routes}
+        onViewRoute={onViewRoute}
+      />,
+    )
+    const heading = screen.getByRole('heading', { name: new RegExp(`Recommended route: ${recommended.label}`) })
+    const toggle = within(heading).getByRole('button')
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText(recommendation.explanation)).not.toBeVisible()
+    expect(screen.queryByRole('button', { name: 'View route details' })).not.toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText(recommendation.explanation)).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'View route details' }))
+    expect(onViewRoute).toHaveBeenCalledWith(recommended.id)
+
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('shows the exact no-eligible-route message with reasons and next steps', async () => {
     const user = userEvent.setup()
     const onChangeDeparture = vi.fn()

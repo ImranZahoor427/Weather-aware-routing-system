@@ -17,7 +17,7 @@ export function useCorridorForecast(routeSetId, loadWeightLbs, enabled, initial 
   const inFlightRef = useRef(null)
   const key = forecastKey(routeSetId, loadWeightLbs)
 
-  const request = useCallback(() => {
+  const request = useCallback((refresh = false) => {
     if (!key) return
     const id = ++latestRef.current
     controllerRef.current?.abort()
@@ -25,7 +25,7 @@ export function useCorridorForecast(routeSetId, loadWeightLbs, enabled, initial 
     controllerRef.current = controller
     inFlightRef.current = key
     loadTripApi()
-      .then(({ fetchCorridorForecast }) => fetchCorridorForecast(routeSetId, { signal: controller.signal, loadWeightLbs }))
+      .then(({ fetchCorridorForecast }) => fetchCorridorForecast(routeSetId, refresh ? { signal: controller.signal, loadWeightLbs, refresh } : { signal: controller.signal, loadWeightLbs }))
       .then(
         (data) => {
           if (id !== latestRef.current) return
@@ -73,15 +73,18 @@ export function useCorridorForecast(routeSetId, loadWeightLbs, enabled, initial 
     request()
   }, [key, request])
 
-  const refresh = useCallback(() => {
-    if (!key) return
-    setState((current) =>
-      current.key === key && current.data
-        ? { ...current, refreshing: true, error: null }
-        : { key, status: 'loading', data: null, error: null, refreshing: false },
-    )
-    request()
-  }, [key, request])
+  const refresh = useCallback(
+    ({ force = false } = {}) => {
+      if (!key) return
+      setState((current) =>
+        current.key === key && current.data
+          ? { ...current, refreshing: true, error: null }
+          : { key, status: 'loading', data: null, error: null, refreshing: false },
+      )
+      request(force)
+    },
+    [key, request],
+  )
 
   let current = state.key === key ? state : IDLE
   if (state.key !== key && needsLoad) current = { ...IDLE, key, status: 'loading' }

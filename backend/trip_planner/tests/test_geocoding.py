@@ -48,6 +48,10 @@ def test_valid_search_returns_normalized_results(client, mock_ors):
         "country": "United States",
         "country_code": "USA",
         "postal_code": None,
+        "name": "Chicago",
+        "region_code": None,
+        "kind": "settlement",
+        "place_type": "Settlement",
     }
     assert len(body["results"]) == 2
 
@@ -60,7 +64,7 @@ def test_provider_request_is_correct_and_keeps_the_key_server_side(client, mock_
     assert request.url.scheme == "https"
     assert request.url.host == "api.heigit.org"
     assert request.url.path == "/pelias/v1/autocomplete"
-    assert query_of(request) == {"text": "Chicago", "size": "6", "lang": "en"}
+    assert query_of(request) == {"text": "Chicago", "size": "20", "lang": "en"}
     assert request.headers["Authorization"] == TEST_ORS_KEY
     assert TEST_ORS_KEY not in str(request.url)
     assert TEST_ORS_KEY not in response.content.decode()

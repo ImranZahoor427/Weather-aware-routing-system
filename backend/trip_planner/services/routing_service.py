@@ -5,12 +5,16 @@ from dataclasses import dataclass, replace
 from django.conf import settings
 
 from ..constants import (
+    AREA_RESULT_TYPES,
     NEAR_DUPLICATE_SHARED_FRACTION,
     NEAR_DUPLICATE_TOLERANCE_METERS,
     ORS_ALTERNATIVES_MAX_METERS,
+    ORS_AREA_SNAP_LIMIT_METERS,
     ORS_DEFAULT_SNAP_RADIUS_METERS,
-    ORS_SNAP_RADII_METERS,
+    ORS_SNAP_LIMIT_METERS,
+    ORS_SNAP_STEPS_METERS,
     REQUESTED_ROUTE_COUNT,
+    UNROUTABLE_LOCATION_KINDS,
 )
 from ..domain import Route
 from ..exceptions import NoRouteFound
@@ -54,15 +58,17 @@ class RoutingService:
         self.provider = provider or OrsRoutingProvider()
 
     def get_truck_routes(self, origin, destination) -> RoutingResult:
+        limits = (snap_limit(origin), snap_limit(destination))
         radiuses = None
         while True:
             try:
                 result = self._route(origin, destination, radiuses)
             except NoRouteFound as error:
                 reason = (error.error_details or {}).get("reason")
-                radiuses = widen_search_radius(radiuses, UNMATCHED_WAYPOINT.get(reason))
+                waypoint_index = UNMATCHED_WAYPOINT.get(reason)
+                radiuses = widen_search_radius(radiuses, waypoint_index, limits)
                 if radiuses is None:
-                    raise
+                    raise unmatched_location_error(error, waypoint_index, (origin, destination)) from None
                 continue
             adjustments = location_adjustments(origin, destination, result.routes, radiuses)
             return replace(result, location_adjustments=adjustments)
@@ -122,15 +128,46 @@ class RoutingService:
             return None
 
 
-def widen_search_radius(radiuses, waypoint_index):
+def snap_limit(point):
+    return ORS_AREA_SNAP_LIMIT_METERS if point.get("result_type") in AREA_RESULT_TYPES else ORS_SNAP_LIMIT_METERS
+
+
+def widen_search_radius(radiuses, waypoint_index, limits):
     if waypoint_index is None:
         return None
     current = list(radiuses or (ORS_DEFAULT_SNAP_RADIUS_METERS,) * len(WAYPOINTS))
-    larger = [radius for radius in ORS_SNAP_RADII_METERS if radius > current[waypoint_index]]
-    if not larger:
+    step = next((radius for radius in ORS_SNAP_STEPS_METERS if radius > current[waypoint_index]), None)
+    if step is None or step > limits[waypoint_index]:
         return None
-    current[waypoint_index] = larger[0]
+    current[waypoint_index] = step
     return tuple(current)
+
+
+def unmatched_location_error(error, waypoint_index, points):
+    if waypoint_index is None:
+        if (error.error_details or {}).get("reason") != "no_route":
+            return error
+        waypoint_index = next(
+            (index for index in (1, 0) if points[index].get("kind") in UNROUTABLE_LOCATION_KINDS), None
+        )
+        if waypoint_index is None:
+            return error
+        waypoint = WAYPOINTS[waypoint_index]
+        kind = points[waypoint_index]["kind"]
+        place = "a geographical feature" if kind == "feature" else "a broad area such as a county or state"
+        message = (
+            f"No truck route reaches this {waypoint}, which is {place}. Select a nearby town, street or address."
+        )
+        return NoRouteFound(message, details={**(error.error_details or {}), "waypoint": waypoint, "location_kind": kind})
+    kind = points[waypoint_index].get("kind")
+    if kind not in UNROUTABLE_LOCATION_KINDS:
+        return error
+    waypoint = WAYPOINTS[waypoint_index]
+    if kind == "feature":
+        message = f"This {waypoint} is a geographical feature with no truck road nearby. Select a nearby town or road."
+    else:
+        message = f"This {waypoint} is a broad area such as a county or state. Select a town, street or address in it."
+    return NoRouteFound(message, details={**(error.error_details or {}), "location_kind": kind})
 
 
 def location_adjustments(origin, destination, routes, radiuses):

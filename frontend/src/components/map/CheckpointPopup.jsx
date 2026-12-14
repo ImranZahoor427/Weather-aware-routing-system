@@ -153,9 +153,11 @@ export default function CheckpointPopup({ checkpoint, routeLabel, timeZone, onCl
           {reason && <p className="mt-1 text-slate-700">{reason}</p>}
           <RiskPanel checkpoint={checkpoint} compact />
         </div>
-        <div className="border-t border-line px-3 py-0.5 sm:px-3.5">
-          <WeatherAttribution />
-        </div>
+        {__DEMO_MODE__ && (
+          <div className="border-t border-line px-3 py-0.5 sm:px-3.5">
+            <WeatherAttribution />
+          </div>
+        )}
       </section>
     )
   }
@@ -192,9 +194,11 @@ export default function CheckpointPopup({ checkpoint, routeLabel, timeZone, onCl
             : 'Rain and snow are hourly averages.'}
         </p>
       </div>
-      <div className="border-t border-line px-3.5 py-1">
-        <WeatherAttribution />
-      </div>
+      {__DEMO_MODE__ && (
+        <div className="border-t border-line px-3.5 py-1">
+          <WeatherAttribution />
+        </div>
+      )}
     </section>
   )
 }

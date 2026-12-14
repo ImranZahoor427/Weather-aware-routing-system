@@ -4,7 +4,7 @@ import mapLibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { MapPinOff } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { MAP_STYLE_URL } from '../../constants/appConfig'
+import { MAP_PROVIDER_ATTRIBUTION, MAP_STYLE_URL } from '../../constants/appConfig'
 import { getRiskLevel } from '../../constants/riskLevels'
 import { weatherMode } from '../../constants/weatherLayers'
 import { useMediaQuery } from '../../hooks/useMediaQuery'
@@ -321,7 +321,9 @@ export default function RouteMap({
         container: containerRef.current,
         style: MAP_STYLE_URL,
         ...INITIAL_VIEW,
-        attributionControl: { compact: true },
+        attributionControl: __DEMO_MODE__
+          ? { compact: true }
+          : { compact: true, customAttribution: MAP_PROVIDER_ATTRIBUTION },
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,

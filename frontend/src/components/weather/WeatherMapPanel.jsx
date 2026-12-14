@@ -46,7 +46,7 @@ function ScopeSelector({ value, onChange, routeLabel, disabled }) {
     { id: 'all', label: 'All routes' },
   ]
   return (
-    <fieldset disabled={disabled} className="mt-4">
+    <fieldset disabled={disabled} className="mt-3">
       <legend className="mb-1.5 text-sm font-medium text-ink">Show weather for</legend>
       <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1">
         {options.map((option) => (
@@ -86,7 +86,7 @@ function WeatherOverview({ mode, summary, timeLabel, coverageText, frameStatus }
       ? `${summary.missing} of ${summary.total} weather locations have no forecast for this hour.`
       : null
   return (
-    <section aria-labelledby={`${id}-title`} className="@container rounded-xl border border-line bg-surface p-4">
+    <section aria-labelledby={`${id}-title`} className="@container rounded-xl border border-line bg-surface p-3 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <h3 id={`${id}-title`} className="text-sm font-semibold text-ink">
           {OVERVIEW_TITLES[mode.id] ?? 'Weather Overview'}
@@ -185,7 +185,7 @@ function ForecastDetails({ heatmap, forecast, timeZone, referenceMs, scopedCount
     ['Last retrieved', fetchedLabel ?? 'Not provided'],
   ].filter(Boolean)
   return (
-    <section aria-labelledby={`${id}-title`} className="rounded-xl border border-line bg-surface p-4 text-sm">
+    <section aria-labelledby={`${id}-title`} className="rounded-xl border border-line bg-surface p-3 sm:p-4 text-sm">
       <h3 id={`${id}-title`} className="font-semibold text-ink">
         Forecast Details
       </h3>
@@ -251,7 +251,7 @@ function ForecastDetails({ heatmap, forecast, timeZone, referenceMs, scopedCount
           </li>
           <li>
             Combined risk applies the same wind, rain, snowfall and load rules as your route risk. This forecast does not
-            change the risk at your arrival times or the recommendation; edit the trip to update those.
+            change the risk at your arrival times or the recommendation; Update weather refreshes those.
           </li>
         </ul>
       </details>
@@ -296,9 +296,9 @@ export default function WeatherMapPanel({
   const failure = state === 'error' ? errorText(forecast?.error) : null
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       {state === 'none' && (
-        <section className="flex gap-3 rounded-xl border border-line bg-surface p-4 text-sm" aria-labelledby={`${id}-na`}>
+        <section className="flex gap-3 rounded-xl border border-line bg-surface p-3 sm:p-4 text-sm" aria-labelledby={`${id}-na`}>
           <CloudOff className="mt-0.5 size-5 shrink-0 text-muted" aria-hidden="true" />
           <div className="min-w-0">
             <h2 id={`${id}-na`} className="font-semibold text-ink">
@@ -312,7 +312,7 @@ export default function WeatherMapPanel({
         </section>
       )}
       {state === 'loading' && (
-        <section className="rounded-xl border border-line bg-surface p-4" aria-labelledby={`${id}-loading`}>
+        <section className="rounded-xl border border-line bg-surface p-3 sm:p-4" aria-labelledby={`${id}-loading`}>
           <h2 id={`${id}-loading`} className="sr-only">
             Loading the weather forecast
           </h2>
@@ -353,13 +353,13 @@ export default function WeatherMapPanel({
         </section>
       )}
 
-      <div className={`rounded-xl border border-line bg-surface p-4 ${available ? '' : 'opacity-70'}`}>
+      <div className={`rounded-xl border border-line bg-surface p-3 sm:p-4 ${available ? '' : 'opacity-70'}`}>
         <ModeSelector value={mode} onChange={onModeChange} disabled={!available} />
         {available && providedModes.length < WEATHER_LAYER_MODES.length && (
           <p className="mt-2 text-xs text-muted">Some layers are not available for this trip.</p>
         )}
         {scoped && <ScopeSelector value={scope} onChange={onScopeChange} routeLabel={routeLabel} />}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => onVisibleChange(!visible)}

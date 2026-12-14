@@ -1,4 +1,4 @@
-import { CircleCheck, LoaderCircle, MapPin, RotateCw, X } from 'lucide-react'
+import { Building2, CircleCheck, LoaderCircle, MapPin, Mountain, Route as RouteIcon, RotateCw, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { LOCATION_SEARCH_MIN_LENGTH } from '../../constants/appConfig'
 import { useLocationSearch } from '../../hooks/useLocationSearch'
@@ -20,14 +20,26 @@ const RESULT_TYPES = {
   venue: 'Place',
 }
 
+const UNSUITABLE_KINDS = new Set(['feature', 'region'])
+const KIND_ICONS = { settlement: Building2, street: RouteIcon, address: MapPin, place: MapPin, feature: Mountain, region: MapPin }
+
+function describeLocationType(location) {
+  const type = typeof location?.place_type === 'string' ? location.place_type : RESULT_TYPES[location?.result_type]
+  if (!type) return null
+  if (location?.kind === 'feature') return `${type} · may not be reachable by truck`
+  if (location?.kind === 'region') return `${type} · broad area, not a precise destination`
+  return type
+}
+
 function searchErrorMessage(error) {
   if (error?.code === 'RATE_LIMITED') return 'Too many searches. Wait a moment, then try again.'
   if (error?.code === 'PROVIDER_NOT_CONFIGURED') return 'Location search is not configured on the server.'
   return 'Location search is unavailable right now.'
 }
 
-export default function LocationAutocomplete({ label, value, onChange, error, placeholder, icon: Icon = MapPin }) {
-  const id = useId()
+export default function LocationAutocomplete({ id: idProp, label, value, onChange, error, placeholder, icon: Icon = MapPin }) {
+  const generatedId = useId()
+  const id = idProp ?? generatedId
   const inputId = `${id}-input`
   const listId = `${id}-list`
   const messageId = `${id}-message`
@@ -138,7 +150,11 @@ export default function LocationAutocomplete({ label, value, onChange, error, pl
         }
       >
         {showPanel &&
-          results.map((location, index) => (
+          results.map((location, index) => {
+            const type = describeLocationType(location)
+            const unsuitable = UNSUITABLE_KINDS.has(location.kind)
+            const KindIcon = KIND_ICONS[location.kind] ?? MapPin
+            return (
             <li
               key={`${location.id}-${index}`}
               id={`${id}-option-${index}`}
@@ -153,15 +169,14 @@ export default function LocationAutocomplete({ label, value, onChange, error, pl
               }}
               onMouseEnter={() => setActiveIndex(index)}
             >
-              <MapPin className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
+              <KindIcon className="mt-0.5 size-4 shrink-0 text-muted" aria-hidden="true" />
               <span className="min-w-0">
                 <span className="block wrap-break-word">{location.label}</span>
-                {RESULT_TYPES[location.result_type] && (
-                  <span className="block text-xs text-muted">{RESULT_TYPES[location.result_type]}</span>
-                )}
+                {type && <span className={`block text-xs ${unsuitable ? 'text-amber-800' : 'text-muted'}`}>{type}</span>}
               </span>
             </li>
-          ))}
+            )
+          })}
       </ul>
 
       {status && (
@@ -191,7 +206,13 @@ export default function LocationAutocomplete({ label, value, onChange, error, pl
       <FieldMessage
         id={messageId}
         error={error}
-        hint={value.location ? 'Location selected.' : 'Search for a city, address or postal code, then choose a suggestion.'}
+        hint={
+          value.location
+            ? UNSUITABLE_KINDS.has(value.location.kind)
+              ? `Selected: ${describeLocationType(value.location)}. A nearby town or road usually routes better.`
+              : 'Location selected. Truck access is checked when routes are found.'
+            : 'Search for a city, address or postal code, then choose a suggestion.'
+        }
       />
     </div>
   )

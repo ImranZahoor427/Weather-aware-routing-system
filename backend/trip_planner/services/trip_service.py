@@ -76,7 +76,9 @@ class TripPlannerService:
             "generated_at": to_utc_iso(utc_now()),
         }
 
-    def recalculate(self, route_set_id, interval, departure_utc=None, load_weight_lbs=None) -> dict:
+    def recalculate(
+        self, route_set_id, interval, departure_utc=None, load_weight_lbs=None, refresh_weather=False
+    ) -> dict:
         stored = self.route_store.load(route_set_id)
         departure = departure_utc or stored.departure_utc
         load = stored.load_weight_lbs if load_weight_lbs is None else load_weight_lbs
@@ -86,7 +88,8 @@ class TripPlannerService:
             {"id": route_id} | checkpoint_fields(route_id, analysis, interval, departure)
             for (route_id, _stored, _facts), analysis in zip(stored.routes, analyses, strict=True)
         ]
-        weather, warnings = self.weather.attach_weather(routes)
+        refresh = refresh_weather and self.weather.claim_refresh("checkpoints", route_set_id)
+        weather, warnings = self.weather.attach_weather(routes, refresh=refresh)
         risk, risk_warnings = attach_risk(routes, analyses, facts, load)
         return {
             "sampling_interval_miles": interval,

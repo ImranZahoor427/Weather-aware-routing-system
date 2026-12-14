@@ -284,3 +284,47 @@ def test_trip_status():
     assert route_status_for_trip(["complete", "unavailable"]) == "partial"
     assert route_status_for_trip(["unavailable"]) == "unavailable"
     assert route_status_for_trip([]) == "unavailable"
+
+
+@pytest.mark.parametrize(
+    ("levels", "max_risk", "eligible", "severe", "high", "average"),
+    [
+        (["LOW"] * 5, "LOW", True, 0.0, 0.0, 0.0),
+        (["MODERATE"] * 5, "MODERATE", True, 0.0, 0.0, 1.0),
+        (["LOW", "LOW", "HIGH", "LOW", "LOW"], "HIGH", True, 0.0, 50.0, 1.0),
+        (["MODERATE", "SEVERE", "MODERATE", "MODERATE", "MODERATE"], "SEVERE", True, 50.0, 0.0, 2.0),
+    ],
+)
+def test_route_aggregation_scenarios(levels, max_risk, eligible, severe, high, average):
+    _segments, summary, metrics = analyze(build_route(levels, [0, 25, 50, 75, 100]), 100)
+
+    assert summary["max_risk"] == max_risk
+    assert summary["eligible"] is eligible
+    assert summary["risk_miles"]["SEVERE"] == pytest.approx(severe)
+    assert summary["risk_miles"]["HIGH"] == pytest.approx(high)
+    assert summary["average_risk"] == pytest.approx(average)
+    assert metrics.severe_meters == pytest.approx(severe * MILE, abs=0.01)
+
+
+def test_one_no_travel_checkpoint_among_low_ones_stays_visible_despite_a_low_average():
+    levels = ["LOW"] * 20 + ["NO_TRAVEL"]
+    miles = [index * 10 for index in range(21)]
+    segments, summary, metrics = analyze(build_route(levels, miles), 200)
+
+    assert summary["max_risk"] == "NO_TRAVEL"
+    assert summary["has_no_travel_conditions"] is True
+    assert summary["no_travel_checkpoint_count"] == 1
+    assert summary["average_risk"] == pytest.approx(0.2)
+    assert summary["eligible"] is False and metrics.eligible is False
+    assert summary["ineligibility_reasons"][0] == "no_travel"
+    assert [segment["level"] for segment in segments][-1] == "NO_TRAVEL"
+
+
+def test_several_no_travel_checkpoints_are_each_counted():
+    _segments, summary, _metrics = analyze(
+        build_route(["NO_TRAVEL", "LOW", "NO_TRAVEL", "LOW", "NO_TRAVEL"], [0, 25, 50, 75, 100]), 100
+    )
+
+    assert summary["no_travel_checkpoint_count"] == 3
+    assert summary["no_travel_segment_count"] == 4
+    assert summary["risk_miles"]["NO_TRAVEL"] == pytest.approx(100.0)

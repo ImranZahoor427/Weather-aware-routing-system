@@ -20,6 +20,7 @@ from ..constants import (
     WEATHER_LICENCE_URL,
     WEATHER_PROVIDER_ID,
     WEATHER_PROVIDER_NAME,
+    WEATHER_REFRESH_COOLDOWN_SECONDS,
     WEATHER_REQUEST_TIMEZONE,
     WEATHER_REQUEST_UNITS,
 )
@@ -290,7 +291,7 @@ class WeatherService:
         self.budget = budget or usage_budget
         self.cache_alias = cache_alias
 
-    def get_forecasts(self, etas_by_location, *, now=None) -> dict:
+    def get_forecasts(self, etas_by_location, *, now=None, refresh=False) -> dict:
         now = now or utc_now()
         last_hour = horizon_end(now)
         locations = list(etas_by_location)
@@ -303,7 +304,7 @@ class WeatherService:
         missing = {}
         for location in locations[:limit]:
             for day in _needed_days(etas_by_location[location], last_hour):
-                cached = self._cache_get(location, day)
+                cached = None if refresh else self._cache_get(location, day)
                 if cached is not None:
                     entries[(location, day)] = cached
                 else:
@@ -323,14 +324,14 @@ class WeatherService:
             forecasts[location] = _merge(location, [entries[(location, day)] for day in days])
         return forecasts
 
-    def attach_weather(self, routes, *, now=None) -> tuple[dict, list]:
+    def attach_weather(self, routes, *, now=None, refresh=False) -> tuple[dict, list]:
         now = now or utc_now()
         etas_by_location = {}
         for route in routes:
             for checkpoint in route["checkpoints"]:
                 location = (checkpoint["latitude"], checkpoint["longitude"])
                 etas_by_location.setdefault(location, []).append(parse_eta(checkpoint["eta"]))
-        forecasts = self.get_forecasts(etas_by_location, now=now) if etas_by_location else {}
+        forecasts = self.get_forecasts(etas_by_location, now=now, refresh=refresh) if etas_by_location else {}
 
         for route in routes:
             for checkpoint in route["checkpoints"]:
@@ -422,6 +423,12 @@ class WeatherService:
             (time.monotonic() - started) * 1000,
         )
         return failures
+
+    def claim_refresh(self, scope, route_set_id):
+        if settings.WEATHER_CACHE_TTL_SECONDS <= 0:
+            return True
+        key = f"weather-refresh:{scope}:{route_set_id}"
+        return caches[self.cache_alias].add(key, True, WEATHER_REFRESH_COOLDOWN_SECONDS)
 
     def _cache_get(self, location, day):
         if settings.WEATHER_CACHE_TTL_SECONDS <= 0:

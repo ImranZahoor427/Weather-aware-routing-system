@@ -290,7 +290,7 @@ class CorridorForecastService:
         self.weather = weather or WeatherService()
         self.cache_alias = cache_alias
 
-    def forecast(self, route_set_id, load_weight_lbs=None, *, now=None) -> dict:
+    def forecast(self, route_set_id, load_weight_lbs=None, *, now=None, refresh=False) -> dict:
         started = time.monotonic()
         now = now or utc_now()
         stored = self.route_store.load(route_set_id)
@@ -317,7 +317,8 @@ class CorridorForecastService:
             return _no_corridor_response(reference, valid_times, risk.load_weight_lbs, now, route_ids)
 
         key = _dataset_key(route_set_id, corridor, reference)
-        dataset, cached = self._weather_dataset(key, corridor, valid_times, now)
+        refresh = refresh and self.weather.claim_refresh("corridor", route_set_id)
+        dataset, cached = self._weather_dataset(key, corridor, valid_times, now, refresh)
         response = _build_response(key, dataset, corridor, valid_times, risk, now, excluded)
         logger.info(
             "corridor forecast: samples=%d frames=%d status=%s cached=%s duration_ms=%.0f",
@@ -329,7 +330,7 @@ class CorridorForecastService:
         )
         return response
 
-    def _weather_dataset(self, key, corridor, valid_times, now):
+    def _weather_dataset(self, key, corridor, valid_times, now, refresh=False):
         ttl = settings.WEATHER_CACHE_TTL_SECONDS
         cache = caches[self.cache_alias]
         with _flight_guard:
@@ -337,11 +338,11 @@ class CorridorForecastService:
             flight[1] += 1
         try:
             with flight[0]:
-                if ttl > 0:
+                if ttl > 0 and not refresh:
                     cached = cache.get(key)
                     if cached is not None:
                         return cached, True
-                dataset = self._build_dataset(corridor, valid_times, now)
+                dataset = self._build_dataset(corridor, valid_times, now, refresh)
                 if ttl > 0 and not dataset["errors"] and dataset["fetched_at"] is not None:
                     remaining = (dataset["fetched_at"] + timedelta(seconds=ttl) - utc_now()).total_seconds()
                     if remaining >= 1:
@@ -353,9 +354,9 @@ class CorridorForecastService:
                 if flight[1] == 0:
                     _flight_locks.pop(key, None)
 
-    def _build_dataset(self, corridor, valid_times, now):
+    def _build_dataset(self, corridor, valid_times, now, refresh=False):
         locations = {(sample.latitude, sample.longitude): list(valid_times) for sample in corridor.samples}
-        forecasts = self.weather.get_forecasts(locations, now=now)
+        forecasts = self.weather.get_forecasts(locations, now=now, refresh=refresh)
         frames = []
         for moment in valid_times:
             row = []

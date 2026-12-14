@@ -13,9 +13,12 @@ TIMESTAMP_MAX_LENGTH = 40
 ORS_API_HOSTS = frozenset({"api.heigit.org"})
 ORS_DIRECTIONS_PATH = "/openrouteservice/v2/directions/driving-hgv/geojson"
 ORS_AUTOCOMPLETE_PATH = "/pelias/v1/autocomplete"
+ORS_SEARCH_PATH = "/pelias/v1/search"
 ORS_ATTRIBUTION = "© openrouteservice.org by HeiGIT | Map data © OpenStreetMap contributors"
 
 GEOCODING_RESULT_LIMIT = 6
+GEOCODING_CANDIDATE_LIMIT = 20
+GEOCODING_PLACE_SEARCH_LIMIT = 5
 GEOCODING_LANGUAGE = "en"
 BROAD_AREA_RESULT_TYPES = frozenset(
     {
@@ -38,7 +41,13 @@ ORS_ALTERNATIVES_MAX_METERS = 100_000
 ORS_ALTERNATIVES_SHARE_FACTOR = 0.6
 ORS_ALTERNATIVES_WEIGHT_FACTOR = 1.4
 ORS_DEFAULT_SNAP_RADIUS_METERS = 350
-ORS_SNAP_RADII_METERS = (500, 1000)
+WEATHER_REFRESH_COOLDOWN_SECONDS = 60
+ORS_SNAP_LIMIT_METERS = 1000
+ORS_AREA_SNAP_LIMIT_METERS = 5000
+AREA_RESULT_TYPES = frozenset({"locality", "localadmin", "borough", "macrohood", "neighbourhood", "postalcode"})
+LOCATION_KINDS = frozenset({"settlement", "street", "address", "place", "feature", "region"})
+UNROUTABLE_LOCATION_KINDS = frozenset({"feature", "region"})
+ORS_SNAP_STEPS_METERS = (1000, 5000)
 NEAR_DUPLICATE_SHARED_FRACTION = 0.95
 NEAR_DUPLICATE_TOLERANCE_METERS = 50.0
 MAX_ROUTE_POINTS = 200_000

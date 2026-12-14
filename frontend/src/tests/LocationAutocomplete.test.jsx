@@ -84,7 +84,7 @@ describe('LocationAutocomplete', () => {
     expect(onValue).toHaveBeenLastCalledWith({ text: CHICAGO_HEIGHTS.label, location: CHICAGO_HEIGHTS })
     expect(input()).toHaveValue(CHICAGO_HEIGHTS.label)
     expect(screen.queryAllByRole('option')).toHaveLength(0)
-    expect(screen.getByText('Location selected.')).toBeInTheDocument()
+    expect(screen.getByText('Location selected. Truck access is checked when routes are found.')).toBeInTheDocument()
   })
 
   it('supports keyboard navigation with arrows, Enter and Escape', async () => {
@@ -124,12 +124,12 @@ describe('LocationAutocomplete', () => {
   it('clears the stored coordinates as soon as the text is edited', async () => {
     const onValue = vi.fn()
     render(<Harness initial={{ text: CHICAGO.label, location: CHICAGO }} onValue={onValue} />)
-    expect(screen.getByText('Location selected.')).toBeInTheDocument()
+    expect(screen.getByText('Location selected. Truck access is checked when routes are found.')).toBeInTheDocument()
 
     await userEvent.type(input(), 'x')
 
     expect(onValue).toHaveBeenLastCalledWith({ text: `${CHICAGO.label}x`, location: null })
-    expect(screen.queryByText('Location selected.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Location selected. Truck access is checked when routes are found.')).not.toBeInTheDocument()
   })
 
   it('clears the field with the clear button', async () => {

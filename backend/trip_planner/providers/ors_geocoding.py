@@ -2,7 +2,13 @@ import logging
 
 from rest_framework.exceptions import ValidationError
 
-from ..constants import GEOCODING_LANGUAGE, GEOCODING_RESULT_LIMIT, ORS_AUTOCOMPLETE_PATH
+from ..constants import (
+    GEOCODING_LANGUAGE,
+    GEOCODING_PLACE_SEARCH_LIMIT,
+    GEOCODING_RESULT_LIMIT,
+    ORS_AUTOCOMPLETE_PATH,
+    ORS_SEARCH_PATH,
+)
 from ..domain import GeocodedLocation
 from ..exceptions import InvalidUpstreamResponse
 from ..utils.geometry import is_valid_coordinate
@@ -30,6 +36,11 @@ class OrsGeocodingProvider:
     def search(self, query, *, limit=GEOCODING_RESULT_LIMIT) -> list[GeocodedLocation]:
         headers = auth_headers()
         payload = self.client.get_json(ORS_AUTOCOMPLETE_PATH, params=build_search_params(query, limit=limit), headers=headers)
+        return parse_geocode_response(payload, limit=limit)
+
+    def search_places(self, query, *, limit=GEOCODING_PLACE_SEARCH_LIMIT) -> list[GeocodedLocation]:
+        headers = auth_headers()
+        payload = self.client.get_json(ORS_SEARCH_PATH, params=build_search_params(query, limit=limit), headers=headers)
         return parse_geocode_response(payload, limit=limit)
 
 
@@ -86,4 +97,6 @@ def _parse_feature(feature):
         country=clean_text(properties.get("country"), 100),
         country_code=clean_text(properties.get("country_a"), 3),
         postal_code=clean_text(properties.get("postalcode"), 20),
+        name=clean_text(properties.get("name"), 200),
+        region_code=clean_text(properties.get("region_a"), 10),
     )
