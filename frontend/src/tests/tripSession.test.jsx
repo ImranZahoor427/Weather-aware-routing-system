@@ -340,6 +340,20 @@ describe('Manual weather refresh', () => {
     expect(planTrip).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['Compare', 'Weather Map', 'Summary'])('shows a failed weather update on the %s view', async (view) => {
+    vi.mocked(recalculateCheckpoints).mockRejectedValue(
+      new ApiError('The weather provider is temporarily unavailable.', { code: 'UPSTREAM_UNAVAILABLE' }),
+    )
+    const { user } = await planChicagoDetroit()
+    await user.click(tabs().getByRole('button', { name: view }))
+    await user.click(await screen.findByRole('button', { name: 'Update weather' }))
+
+    expect(await screen.findByText('Weather forecasts could not be retrieved')).toBeInTheDocument()
+    expect(screen.getByText(/The weather provider is temporarily unavailable/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: view === 'Compare' ? 'Route Comparison' : view === 'Summary' ? 'Trip Summary' : view })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Update weather' })).toBeEnabled()
+  })
+
   it('does not report success when the new forecasts are less complete than the shown ones', async () => {
     const partial = retrievedNow(recalcLoad0)
     partial.weather_analysis_status = 'unavailable'

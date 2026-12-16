@@ -31,6 +31,14 @@ def level(load, **weather):
         (54.99, 10_000, "SEVERE"),
         (55, 5_000, "NO_TRAVEL"),
         (70, 0, "NO_TRAVEL"),
+        (30, 45_000, "MODERATE"),
+        (40, 7_000, "HIGH"),
+        (40, 40_000, "HIGH"),
+        (40, 40_001, "SEVERE"),
+        (45, 7_000, "SEVERE"),
+        (55, 0, "NO_TRAVEL"),
+        (55, 30_000, "NO_TRAVEL"),
+        (55, 80_000, "NO_TRAVEL"),
     ],
 )
 def test_assessment_wind_and_load_table(mph, load, expected):
@@ -66,6 +74,8 @@ def test_load_alone_never_raises_risk_and_never_touches_rain_or_snow(load):
     ("weather", "load", "expected"),
     [
         ({WIND: 30, RAIN: 1.2}, 10_000, "NO_TRAVEL"),
+        ({WIND: 30, RAIN: 1.01}, 45_000, "NO_TRAVEL"),
+        ({WIND: 30, SNOW: 3.01}, 45_000, "NO_TRAVEL"),
         ({WIND: 10, SNOW: 2.5}, 10_000, "SEVERE"),
         ({WIND: 40, RAIN: 0.15}, 10_000, "HIGH"),
         ({WIND: 50, SNOW: 3.5}, 10_000, "NO_TRAVEL"),

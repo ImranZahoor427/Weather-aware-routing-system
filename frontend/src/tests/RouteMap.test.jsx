@@ -228,6 +228,22 @@ describe('RouteMap', () => {
     window.matchMedia = original
   })
 
+  it('starts with the legend closed on a short landscape screen', async () => {
+    const original = window.matchMedia
+    window.matchMedia = (query) => ({
+      matches: query === '(max-height: 599.98px)',
+      media: query,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    })
+    try {
+      renderMap({ legendOpen: null })
+      expect(await screen.findByRole('button', { name: 'Map Legend' })).toHaveAttribute('aria-expanded', 'false')
+    } finally {
+      window.matchMedia = original
+    }
+  })
+
   it('follows a controlled legend preference', async () => {
     const onLegendOpenChange = vi.fn()
     renderMap({ legendOpen: false, onLegendOpenChange })

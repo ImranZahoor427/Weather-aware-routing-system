@@ -4,9 +4,9 @@ TruckRoute Pro helps a truck driver choose the safest of several routes. It fore
 
 | | |
 |---|---|
-| Live application | Not yet available. To be added after deployment and verification ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). |
+| Live application | Not yet available. To be added after deployment ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). |
 | Walkthrough video | Not yet available. To be added once recorded ([docs/LOOM_WALKTHROUGH.md](docs/LOOM_WALKTHROUGH.md) is the script). |
-| Status | Application complete and audited ([docs/FINAL_AUDIT.md](docs/FINAL_AUDIT.md)); deployment configured, not yet deployed. |
+| Status | Pre-deployment audit: ready with documented limitations ([docs/PRE_DEPLOYMENT_AUDIT.md](docs/PRE_DEPLOYMENT_AUDIT.md)). Deployment configured, not yet deployed. |
 
 ## Assessment objective
 
@@ -18,7 +18,7 @@ Build a full-stack application that:
 - recommends a route by a fixed ranking;
 - shows routes, checkpoints, risk, ETAs, a corridor weather heatmap and a 0–48 h forecast slider on an interactive map.
 
-The original brief is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
+Each requirement is checked against the running application in the [verification matrix](docs/PRE_DEPLOYMENT_AUDIT.md#2-assessment-requirements-verification-matrix).
 
 ## Features
 
@@ -47,16 +47,16 @@ The original brief is in [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md).
 
 ## Screenshots
 
-All captured from the running application, not mock-ups.
+All captured from the running application with live openrouteservice and Open-Meteo data on 2026-12-15, not mock-ups. The Wyoming trip had real forecast winds of up to 38 mph at checkpoint arrival times; with a 45,000 lb load the load rule raises the 35–45 mph checkpoints to Severe.
 
 | | |
 |---|---|
-| ![Route options](docs/ui-previews/section-08a-routes-1920.png) **Route options** (live) | ![Comparison](docs/ui-previews/section-08a-compare-1920.png) **Route comparison** (live) |
-| ![Route details](docs/ui-previews/section-08a-details-1920.png) **Checkpoint details** (live) | ![Weather map](docs/ui-previews/section-08a-weather-map-1920.png) **Corridor weather map, +0 h** (live) |
-| ![Forecast +48 h](docs/ui-previews/section-08a-forecast-48h-1280.png) **Forecast at +48 h** (live) | ![Trip summary](docs/ui-previews/section-08a-summary-1920.png) **Trip summary** (live) |
-| ![No Travel](docs/ui-previews/section-06-plan-mixed-1280.png) **No Travel exclusion** (*synthetic test fixture*) | ![Phone](docs/ui-previews/section-07-forecast-mobile.png) **Phone, 390 px** (live) |
+| ![Route options](docs/ui-previews/routes-wyoming-45000lb.png) **Route options**, Laramie → Rawlins, 45,000 lb | ![Route details](docs/ui-previews/details-wyoming-45000lb.png) **Route details** with Severe segments |
+| ![Comparison](docs/ui-previews/compare-wyoming-45000lb.png) **Route comparison** | ![Trip summary](docs/ui-previews/summary.png) **Trip summary** |
+| ![Weather map](docs/ui-previews/weather-map-0h.png) **Corridor weather map, +0 h** | ![Forecast +48 h](docs/ui-previews/weather-map-48h.png) **Forecast at +48 h** |
+| ![Phone](docs/ui-previews/phone-390-routes.png) **Phone, 390 px**: three alternatives, San Francisco → San Jose | |
 
-"Live" means real openrouteservice and Open-Meteo data, captured on 2026-12-08, when the weather was calm. "Synthetic test fixture" means a backend response captured with mocked providers and invented weather, used because no live hazard occurred. More captures: [docs/ui-previews/](docs/ui-previews/) and [docs/UI_SCREEN_INVENTORY.md](docs/UI_SCREEN_INVENTORY.md).
+No Travel did not occur in live weather during testing. Its handling is covered by deterministic and mocked tests.
 
 ## Technology
 
@@ -78,15 +78,12 @@ React SPA on Vercel      views → services → providers → utils   └─▶ 
 - The **frontend** displays the backend's results and never re-implements the rules.
 - Route sets are kept for 30 minutes in a file cache so that an edit can re-analyse them. Weather, geocoding and routing are cached in memory.
 
-Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ```text
 frontend/   React app (own package.json, tests, .env.example, vercel.json)
 backend/    Django API (own requirements, tests, .env.example)
-docs/       Requirements, architecture, API contract, risk rules, assumptions, testing, security, deployment, audit
+docs/       Deployment guide, pre-deployment audit, walkthrough outline, screenshots
 render.yaml Render Blueprint for the backend
-.github/    CI workflow (tests and build; no deployment)
-CLAUDE.md   Project instructions for AI-assisted development
 ```
 
 ## Local development
@@ -117,7 +114,7 @@ Copy-Item .env.example .env.local   # optional: the defaults already point at ht
 npm run dev                          # http://localhost:5173 (Home) and /plan (planner)
 ```
 
-**Demo mode** (`VITE_ENABLE_DEMO_MODE=true`) builds the frontend against labelled synthetic sample data, for design review without a backend. Every screen says "Demo Data". It is off by default, never a fallback for a failing API, removed from real builds, and refused by Vercel builds ([docs/FRONTEND_BACKEND_INTEGRATION.md](docs/FRONTEND_BACKEND_INTEGRATION.md)).
+**Demo mode** (`VITE_ENABLE_DEMO_MODE=true`) builds the frontend against labelled synthetic sample data, for design review without a backend. Every screen says "Demo Data". It is off by default, never a fallback for a failing API, removed from real builds, and refused by Vercel builds.
 
 ## Environment variables
 
@@ -130,7 +127,7 @@ With `DJANGO_DEBUG=False`, the backend refuses to start on an unsafe configurati
 
 ## API overview
 
-Base path `/api/v1`, JSON only. Errors use `{"error": {"code", "message", "details", "request_id"}}`. Full schemas: [docs/API_CONTRACT.md](docs/API_CONTRACT.md).
+Base path `/api/v1`, JSON only. Errors use `{"error": {"code", "message", "details", "request_id"}}`. Request fields, validation, status codes and provider dependencies per endpoint: [endpoint inventory](docs/PRE_DEPLOYMENT_AUDIT.md#3-backend-endpoint-inventory).
 
 | Endpoint | Purpose |
 |---|---|
@@ -173,8 +170,6 @@ Search and trip endpoints have per-IP rate limits (e.g. trip planning 5/min; hea
 - **Units:** conversions use the units Open-Meteo reports in each response, with exact decimal factors (1 in = 25.4 mm = 2.54 cm; 1 mph = 0.44704 m/s).
 - **Timing:** wind is interpolated linearly between the two forecast hours around the checkpoint ETA. Rain and snow use the hour that contains the ETA. Current weather is never used in place of the ETA forecast.
 
-Full rules and decisions: [docs/RISK_RULES.md](docs/RISK_RULES.md), [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md).
-
 ## Recommendation
 
 1. A segment between two checkpoints takes the higher risk of its ends. Risk miles use the actual segment distances, and the average risk is weighted by distance.
@@ -190,8 +185,6 @@ The recommendation is a decision aid, not a guarantee of safe travel.
 - **ETAs:** departure plus elapsed time, preferring the provider's per-step durations. If those don't fit the geometry, the app falls back to per-segment durations, then to distance-proportional time.
 - **Validation:** geometry more than 5 % off the provider's distance is rejected.
 - **What is not modelled:** traffic, rest breaks or weather delays; the UI says so.
-
-Details: [docs/ASSUMPTIONS.md](docs/ASSUMPTIONS.md#checkpoints-and-etas).
 
 ## Weather heatmap and forecast
 
@@ -216,11 +209,11 @@ npm run build
 npm audit
 ```
 
-Providers are mocked in tests, so no keys are needed. Latest executed results, browser verification and live checks are in [docs/TESTING.md](docs/TESTING.md) and [docs/FINAL_AUDIT.md](docs/FINAL_AUDIT.md). CI runs the same checks on every push.
+Providers are mocked in tests, so no keys are needed. Latest results (1,193 backend and 323 frontend tests), browser checks at nine screen sizes and live provider runs are in [docs/PRE_DEPLOYMENT_AUDIT.md](docs/PRE_DEPLOYMENT_AUDIT.md). There is no CI pipeline yet: run these commands before every push.
 
 ## Deployment
 
-The frontend deploys to Vercel and the backend to Render (Blueprint `render.yaml`), both on free plans. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the exact steps, environment variables, deployment order, smoke tests and troubleshooting.
+The frontend deploys to Vercel and the backend to Render (Blueprint `render.yaml`), both on free plans. [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) has the exact steps, environment variables, deployment order, smoke test, free-plan impact, troubleshooting and a checklist.
 
 ## Known limitations
 
@@ -232,10 +225,9 @@ The frontend deploys to Vercel and the backend to Render (Blueprint `render.yaml
   - Trip data kept for edits is lost when it restarts; the app then plans again.
 - **Not modelled:** no live traffic, rest breaks or weather delays in ETAs. Vehicle height, weight and hazardous-cargo restrictions are not checked: the assessment gives cargo load, not vehicle dimensions.
 - **Forecast spacing:** the corridor forecast is sampled, and weather between samples is not shown.
-- **Verification scope:** testing used emulated phones in Edge, with no real-device, Safari or Firefox testing and no automated WCAG scan. Severe and No Travel display was verified with synthetic fixtures, because live weather was calm.
+- **Verification scope:** testing used headless Microsoft Edge at nine screen sizes, with no real-device, Safari or Firefox testing and no automated WCAG scan. Severe was verified with live weather (Wyoming, 2026-12-15); No Travel only with deterministic and mocked tests, because no live No Travel weather occurred.
 
 ## Documentation
 
-[Requirements](docs/REQUIREMENTS.md) · [Architecture](docs/ARCHITECTURE.md) · [API contract](docs/API_CONTRACT.md) · [Risk rules](docs/RISK_RULES.md) · [Assumptions](docs/ASSUMPTIONS.md) · [Testing](docs/TESTING.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) · [Final audit](docs/FINAL_AUDIT.md) · [Walkthrough script](docs/LOOM_WALKTHROUGH.md) · [Submission checklist](docs/SUBMISSION_CHECKLIST.md) · [UI guidelines](docs/UI_DESIGN_GUIDELINES.md) · [Screen inventory](docs/UI_SCREEN_INVENTORY.md) · [Frontend–backend integration](docs/FRONTEND_BACKEND_INTEGRATION.md) · [Progress](docs/PROGRESS.md)
+[Deployment guide](docs/DEPLOYMENT.md) · [Pre-deployment audit](docs/PRE_DEPLOYMENT_AUDIT.md) · [Walkthrough outline](docs/LOOM_WALKTHROUGH.md) · [Backend](backend/README.md) · [Frontend](frontend/README.md)
 
-Attribution: routes and geocoding © openrouteservice.org by HeiGIT; map data © OpenStreetMap contributors; tiles by OpenFreeMap / OpenMapTiles; weather data by Open-Meteo.com.

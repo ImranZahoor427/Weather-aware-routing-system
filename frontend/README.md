@@ -61,4 +61,4 @@ src/
   tests/              Vitest + React Testing Library
 ```
 
-Design tokens (`bg-navy`, `bg-app`, `text-muted`, `border-line`, `bg-primary`, `bg-risk-*`, …) are defined in `src/styles/index.css` and documented in [../docs/UI_DESIGN_GUIDELINES.md](../docs/UI_DESIGN_GUIDELINES.md).
+Design tokens (`bg-navy`, `bg-app`, `text-muted`, `border-line`, `bg-primary`, `bg-risk-*`, …) are defined in `src/styles/index.css`.

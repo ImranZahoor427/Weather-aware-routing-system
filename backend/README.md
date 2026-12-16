@@ -81,4 +81,4 @@ trip_planner/
   tests/               pytest suite
 ```
 
-See [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md), [../docs/API_CONTRACT.md](../docs/API_CONTRACT.md) and [../docs/SECURITY.md](../docs/SECURITY.md).
+See the [root README](../README.md) for architecture and risk rules, and the [pre-deployment audit](../docs/PRE_DEPLOYMENT_AUDIT.md) for the endpoint inventory and security review.

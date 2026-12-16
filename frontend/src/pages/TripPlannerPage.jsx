@@ -772,14 +772,6 @@ export default function TripPlannerPage() {
               onChangeDeparture={handleChangeDeparture}
               busy={weatherBusy}
             />
-            {recalc.status === 'error' && recalc.kind === 'weather' && (
-              <ErrorState
-                title="Weather forecasts could not be retrieved"
-                message={`${recalc.error?.message ?? 'Please try again.'} The weather shown is from the previous request.`}
-                requestId={recalc.error?.requestId}
-                onRetry={handleRetryWeather}
-              />
-            )}
             <RouteList
               routes={routes}
               selectedRouteId={selectedRouteId}
@@ -897,6 +889,17 @@ export default function TripPlannerPage() {
               onUpdateWeather={updateWeather}
               onDismiss={() => setWeatherUpdated(null)}
               busy={weatherBusy || regenerating}
+            />
+          </div>
+        )}
+
+        {resultsReady && !detailsLayout && recalc.status === 'error' && recalc.kind === 'weather' && (
+          <div className="mt-3">
+            <ErrorState
+              title="Weather forecasts could not be retrieved"
+              message={`${recalc.error?.message ?? 'Please try again.'} The weather shown is from the previous request.`}
+              requestId={recalc.error?.requestId}
+              onRetry={handleRetryWeather}
             />
           </div>
         )}

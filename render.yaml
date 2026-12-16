@@ -1,5 +1,5 @@
 # Render Blueprint for the Django API. The React frontend deploys separately to Vercel.
-# See docs/DEPLOYMENT.md and docs/SECURITY.md. Not yet deployed or verified on Render.
+# See docs/DEPLOYMENT.md. Not yet deployed or verified on Render.
 # Free plan: 0.1 CPU, 512 MB, one instance, sleeps after 15 idle minutes, ephemeral disk.
 services:
   - type: web

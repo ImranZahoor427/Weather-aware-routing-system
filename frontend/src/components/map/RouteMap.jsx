@@ -242,6 +242,8 @@ function addTripLayers(map) {
 }
 
 const MIN_AREA_BESIDE_LEGEND_PX = 260
+// The legend starts collapsed where it would cover much of the map: phone widths and short screens.
+const COMPACT_SCREEN_QUERIES = ['(max-width: 639.98px)', '(max-height: 599.98px)']
 
 function fitPadding(container) {
   const region = container?.parentElement
@@ -291,9 +293,11 @@ export default function RouteMap({
 }) {
   const containerRef = useRef(null)
   const legendId = useId()
-  const [narrowScreen] = useState(() => window.matchMedia?.('(max-width: 639.98px)')?.matches === true)
+  const [compactScreen] = useState(() =>
+    COMPACT_SCREEN_QUERIES.some((query) => window.matchMedia?.(query)?.matches === true),
+  )
   const [localLegendOpen, setLocalLegendOpen] = useState(null)
-  const legendOpen = legendOpenProp ?? localLegendOpen ?? !narrowScreen
+  const legendOpen = legendOpenProp ?? localLegendOpen ?? !compactScreen
   const setLegendOpen = onLegendOpenChange ?? setLocalLegendOpen
   const mapRef = useRef(null)
   const popupRef = useRef(null)

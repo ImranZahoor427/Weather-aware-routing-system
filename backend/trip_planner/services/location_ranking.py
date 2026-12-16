@@ -107,7 +107,14 @@ class LocationQuery:
             return 0
         if candidate == self.name:
             return 2
-        return 1 if candidate.startswith(self.name) else 0
+        if candidate.startswith(self.name):
+            return 1
+        # No shared wording at all: the provider matched another name for the place, such as
+        # Munich for "München" or Vienna for "Wien", so it counts as a match like a prefix does.
+        # A result sharing only the first word ("Cheyenne" for "Cheyenne Card") stays a weaker match.
+        if candidate.split()[0] != self.name.split()[0] and not self.name.startswith(candidate):
+            return 1
+        return 0
 
     def region_match(self, location):
         if not self.region:

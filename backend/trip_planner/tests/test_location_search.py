@@ -202,6 +202,22 @@ def test_matching_region_ranks_ahead_of_another_state():
     assert [item.id for item in LocationRanker("Clark, Wyo").rank(places)] == ["2", "1"]
 
 
+def test_a_city_found_by_its_local_name_is_not_pushed_below_towns_that_only_start_with_it():
+    def town(gid, label, name, layer="locality"):
+        return GeocodedLocation(id=gid, label=label, latitude=48.1, longitude=11.6, result_type=layer, name=name)
+
+    munich = [
+        town("1", "Kreisfreie Stadt München, BY, Germany", "Kreisfreie Stadt München", layer="county"),
+        town("2", "Munich, BY, Germany", "Munich"),
+        town("3", "Münchenstein, BL, Switzerland", "Münchenstein"),
+        town("4", "Münchenbuchsee, BE, Switzerland", "Münchenbuchsee"),
+    ]
+    assert [item.id for item in LocationRanker("München").rank(munich)] == ["2", "3", "4", "1"]
+
+    vienna = [town("1", "Vienna, Austria", "Vienna"), town("2", "Wiener Neustadt, NO, Austria", "Wiener Neustadt")]
+    assert [item.id for item in LocationRanker("Wien").rank(vienna)] == ["1", "2"]
+
+
 @pytest.mark.parametrize(
     ("kind", "message"),
     [
